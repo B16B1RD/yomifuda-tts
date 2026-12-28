@@ -299,7 +299,7 @@ test("publish は、声に要るファイルだけを、chibi-runtime のもの�
   const reached = new Set(["yomifuda.mjs"]);
   for (const path of reached) {
     const code = await readFile(join(out, path), "utf8");
-    for (const [, target] of code.matchAll(/(?:^(?:import|export) [^;]*?from |^import |\bimport\(|new Worker\(new URL\()"(\.[^"]+)"/gm)) {
+    for (const [, , target] of code.matchAll(/(?:^(?:import|export) [^;]*?from |^import |\bimport\(|new Worker\(\s*new URL\(\s*)(["'])(\.[^"']+)\1/gm)) {
       // yomi.mjs は読み手を読み込む側のコードで、読者のページは呼ばない。import されるので、ファイルだけは要る。
       if (!target.includes("/dist/yomi/")) reached.add(join(dirname(path), target));
     }

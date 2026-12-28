@@ -17,6 +17,12 @@
     <p>欄の中で Enter を押すと、その読みに決めて次へ進みます。Ctrl+Enter（Mac は ⌘+Enter）で、欄の読みを聴けます。</p>
   </details>
 </header>
+<form id="word">
+  <label>語 <input name="word" autocomplete="off" spellcheck="false" required></label>
+  <label>読み <input name="reading" autocomplete="off" spellcheck="false" required placeholder="クバネ'ティス"></label>
+  <button type="submit">足して読み直す</button>
+  <p class="message" role="status">同じ語が何度も出るときは、語の読みを決めます。文の中の語を選ぶと、ここに入ります。</p>
+</form>
 <main id="list"></main>
 <script type="module" src="/review.mjs"></script>
 </html>

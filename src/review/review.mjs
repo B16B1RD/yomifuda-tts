@@ -3,6 +3,7 @@ import { layer1 } from "/yomifuda/chibi-runtime/js/layer1.mjs";
 import { readingError, tidy } from "/yomifuda/readings.mjs";
 import { bufferOf, Voice } from "/yomifuda/voice.mjs";
 
+const wordForm = document.getElementById("word");
 const list = document.getElementById("list"), count = document.getElementById("count"), all = document.getElementById("all");
 const BY = { agreed: "2 つの読みが一致", writer: "書き手が決めた読み", pending: "確認待ち" };
 const NAMES = { "chibi-yomi": "chibi-yomi", mecari: "Mecari" };
@@ -15,6 +16,13 @@ const element = (name, props = {}, ...children) => {
 
 let page;
 let voice = null, context = null, playing = null;
+
+/** src/review.mjs に書いてもらう。{ ok, answer: 返事か { error } } */
+async function post(path, body) {
+  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (!response) return { ok: false, answer: { error: "yomifuda review が止まっています。もう一度実行してください。" } };
+  return { ok: response.ok, answer: await response.json() };
+}
 
 /** 読者のページと同じ声で聴く。声のモデルは、初めて聴くときに読み込む。 */
 async function listen(reading, tell) {
@@ -51,11 +59,13 @@ function card(sentence, i) {
     message.textContent = words;
     message.classList.toggle("error", error);
   };
+  // 初めは Mecari を選んでおく。JSUT 1,000 文で食い違った 119 文のうち、正しいのは Mecari だけが 85、chibi-yomi だけが 7 だった。
   const input = element("input", { type: "text", spellcheck: false, autocomplete: "off",
-                                   value: sentence.reading ?? candidates?.["chibi-yomi"]?.reading ?? candidates?.mecari?.reading ?? "" });
+                                   defaultValue: sentence.reading ?? candidates?.mecari?.reading ?? candidates?.["chibi-yomi"]?.reading ?? "" });
   input.setAttribute("aria-label", `読み: ${text}`);
   input.setAttribute("aria-describedby", message.id);
   const form = element("form");
+  form.dataset.key = JSON.stringify([text, nth]);
 
   const radios = [];
   const choices = Object.entries(candidates ?? {}).map(([name, candidate]) => {
@@ -87,11 +97,8 @@ function card(sentence, i) {
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const response = await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" },
-                                                  body: JSON.stringify({ text, nth, reading: input.value }) })
-      .catch(() => ({ ok: false, json: () => ({ error: "yomifuda review が止まっています。もう一度実行してください。" }) }));
-    const answer = await response.json();
-    if (!response.ok) {
+    const { ok, answer } = await post("/api/decide", { text, nth, reading: input.value });
+    if (!ok) {
       tell(answer.error, true);
       input.focus();
       return;
@@ -124,6 +131,45 @@ function draw() {
   tally();
 }
 
+/** 語の読みを足して、文を読み直す。 */
+async function addWord(event) {
+  event.preventDefault();
+  const { word, reading } = wordForm.elements, button = wordForm.querySelector("button"), message = wordForm.querySelector(".message");
+  const tell = (words, error = false) => {
+    message.textContent = words;
+    message.classList.toggle("error", error);
+  };
+  if (button.disabled) return;
+  button.disabled = true;
+  tell("読み直しています…");
+  const { ok, answer } = await post("/api/word", { word: word.value, reading: reading.value });
+  button.disabled = false;
+  if (!ok) return tell(answer.error, true);
+  const waiting = () => page.sentences.filter(({ by }) => by === "pending").length;
+  const before = waiting();
+  // 手で書きかけた読みは、描き直しても残す。候補のままの欄は、新しい候補にする。
+  const drafts = new Map(Array.from(list.querySelectorAll("form"), (form) => [form.dataset.key, form.querySelector("input[type=text]"), form.querySelector(":checked")])
+    .filter(([, input, chosen]) => !chosen && input.value !== input.defaultValue).map(([key, input]) => [key, input.value]));
+  page = answer;
+  draw();
+  for (const form of list.querySelectorAll("form")) {
+    if (!drafts.has(form.dataset.key)) continue;
+    const input = form.querySelector("input[type=text]");
+    input.value = drafts.get(form.dataset.key);
+    input.dispatchEvent(new Event("input"));
+  }
+  const less = before - waiting();
+  tell(`「${word.value.trim()}」の読みを足しました。確認待ちは ${less > 0 ? `${less} 文減って` : less < 0 ? `${-less} 文増えて` : "減らず"}、あと ${waiting()} 文です。`);
+  wordForm.reset();
+  word.focus();
+}
+
+wordForm.addEventListener("submit", addWord);
+document.addEventListener("selectionchange", () => {
+  const selection = getSelection(), chosen = selection.toString().trim();
+  const within = (node) => node?.parentElement?.closest(".text");
+  if (chosen && within(selection.anchorNode) && within(selection.anchorNode) === within(selection.focusNode)) wordForm.elements.word.value = chosen;
+});
 all.addEventListener("change", draw);
 const response = await fetch("/api/state");
 page = await response.json();

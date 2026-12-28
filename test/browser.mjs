@@ -189,9 +189,9 @@ test("文は切れ目なく続けて鳴り、鳴り始めるときに知らせ�
 async function reviewed(t) {
   const place = await site(t, "<p>前の文。人気のない道。</p><p>市場へ行く。後の文。</p>");
   const known = { "前の文。": ["マ'エノ/ブ'ン", "まえのぶん"], "人気のない道。": ["ニンキノ/ナ'イ/ミチ", "ひとけのないみち"],
-                  "市場へ行く。": ["シジョウエ/イク", "いちばえいく"], "後の文。": ["ア'トノ/ブ'ン", "あとのぶん"] };
+                  "市場へ行く。": ["{市場:シジョウ}エ/イク", "いちばえいく"], "イチバへ行く。": ["", "いちばえいく"], "後の文。": ["ア'トノ/ブ'ン", "あとのぶん"] };
   await check(place.page, { load: async () => fakeReaders(known), print() {} });
-  const { url, close } = await review(place.page, { print() {}, voice: async () => { throw new Error("偽の声はありません"); } });
+  const { url, close } = await review(place.page, { print() {}, voice: async () => { throw new Error("偽の声はありません"); }, load: async () => fakeReaders(known) });
   t.after(close);
   return { ...place, url };
 }
@@ -199,20 +199,21 @@ async function reviewed(t) {
 test("確認画面は確認待ちの文だけを出し、キーボードだけで次々に決められる", async (t) => {
   const { url, entries } = await reviewed(t);
   const page = await open(t, url);
-  await page.locator("form").first().waitFor();
-  assert.deepEqual(await page.locator("form .text").allTextContents(), ["人気のない道。", "市場へ行く。"]);
-  assert.deepEqual(await page.locator("form").first().locator(".around").allTextContents(), ["前の文。", "市場へ行く。"]);
-  assert.deepEqual(await page.locator("form").first().locator("mark").allTextContents(), ["ニンキ", "ヒトケ"]);
+  await page.locator("#list form").first().waitFor();
+  assert.deepEqual(await page.locator("#list form .text").allTextContents(), ["人気のない道。", "市場へ行く。"]);
+  assert.deepEqual(await page.locator("#list form").first().locator(".around").allTextContents(), ["前の文。", "市場へ行く。"]);
+  assert.deepEqual(await page.locator("#list form").first().locator("mark").allTextContents(), ["ヒトケ", "ニンキ"]);
 
-  await page.getByLabel("Mecari", { exact: false }).first().check();
-  await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelectorAll("form").length === 1);
+  // 初めから Mecari の読みが選ばれている。
+  assert.ok(await page.getByLabel("Mecari", { exact: false }).first().isChecked());
+  await page.getByLabel("読み: 人気のない道。").press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 1);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "読み: 市場へ行く。");
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("市場");
-  assert.match(await page.locator("form .message").textContent(), /「市」は使えません/);
+  assert.match(await page.locator("#list form .message").textContent(), /「市」は使えません/);
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("form").count(), 1);
+  assert.equal(await page.locator("#list form").count(), 1);
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("いちばえ/いく。");
   await page.keyboard.press("Enter");
@@ -220,15 +221,46 @@ test("確認画面は確認待ちの文だけを出し、キーボードだけ�
   assert.deepEqual((await entries()).map(({ reading, by }) => [reading, by]), [["マ'エノ/ブ'ン。", "agreed"], ["ヒトケノナイミチ。", "writer"], ["イチバエ/イク。", "writer"], ["ア'トノ/ブ'ン。", "agreed"]]);
 });
 
+test("確認画面で語を選んで読みを足すと、読み直して確認待ちが減り、書きかけの読みは残る", async (t) => {
+  const { url, dir, entries } = await reviewed(t);
+  const page = await open(t, url);
+  const first = page.getByLabel("読み: 人気のない道。");
+  await page.getByLabel("chibi-yomi", { exact: false }).first().check();
+  assert.equal(await first.inputValue(), "ニンキノ/ナ'イ/ミチ。");
+  await first.fill("ひとけの/とちゅう");
+  await page.locator("#list form .text").last().evaluate((node) => {
+    const range = new Range();
+    range.setStart(node.firstChild, 0);
+    range.setEnd(node.firstChild, 2);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  const word = page.getByLabel("語", { exact: true }), reading = page.getByLabel("読み", { exact: true }), message = page.locator("#word .message");
+  await page.waitForFunction(() => document.querySelector("[name=word]").value === "市場");
+  await reading.fill("市場");
+  await reading.press("Enter");
+  await message.getByText(/「市場」は使えません/).waitFor();
+  assert.equal(await page.locator("#list form").count(), 2);
+  await reading.fill("イ'チバ");
+  await reading.press("Enter");
+  await message.getByText("「市場」の読みを足しました。確認待ちは 1 文減って、あと 1 文です。").waitFor();
+  assert.deepEqual(await page.locator("#list form .text").allTextContents(), ["人気のない道。"]);
+  assert.equal(await first.inputValue(), "ひとけの/とちゅう");
+  assert.equal(await word.inputValue(), "");
+  assert.equal(await readFile(join(dir, "yomifuda.words.tsv"), "utf8"), "chibi-yomi-words 3\n市場\tイ'チバ\n");
+  const { by, reading: saved } = (await entries())[2];
+  assert.ok(by === "agreed" && saved.startsWith("イ'チバエ/"), saved);
+});
+
 test("確認画面は、すべての文に切り替えて、一致した文も直せる。聴けないときは理由を出す", async (t) => {
   const { url, entries } = await reviewed(t);
   const page = await open(t, url);
   await page.getByLabel("すべての文を出す").check();
-  assert.equal(await page.locator("form").count(), 4);
-  const last = page.locator("form").last();
+  assert.equal(await page.locator("#list form").count(), 4);
+  const last = page.locator("#list form").last();
   await last.locator("input[type=text]").fill("ノチノ/ブ'ン。");
   await last.getByRole("button", { name: "この読みで決める" }).click();
-  await page.waitForFunction(() => document.querySelectorAll("form")[3]?.textContent.includes("書き手が決めた読み"));
+  await page.waitForFunction(() => document.querySelectorAll("#list form")[3]?.textContent.includes("書き手が決めた読み"));
   assert.deepEqual((await entries())[3], { text: "後の文。", reading: "ノチノ/ブ'ン。", by: "writer" });
   t.mock.method(console, "error", () => {});
   await page.getByRole("button", { name: "この読みを聴く" }).first().click();
@@ -248,7 +280,7 @@ test("明るい地でも暗い地でも、画面を写せる", async (t) => {
     await until(page, "1 今日は晴れ。");
     await page.screenshot({ path: join(out, `player-playing-${colorScheme}.png`) });
     const checking = await open(t, screen, { colorScheme });
-    await checking.locator("form").first().waitFor();
+    await checking.locator("#list form").first().waitFor();
     await checking.screenshot({ path: join(out, `review-${colorScheme}.png`), fullPage: true });
   }
 });

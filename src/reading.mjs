@@ -1,0 +1,97 @@
+// 読みの音を、モーラ（拍）の並びとして扱う。chibi-yomi の返事の書き換えと、2 つの読みの比べ方。
+
+// morasOf は chibi-runtime の exports に無い。版を固定しているので、ファイルを直接読む。
+const { morasOf } = await import(new URL("layer1.mjs", import.meta.resolve("chibi-runtime/tts")));
+
+const SMALL = "ァィゥェォャュョヮ";
+const VOWELS = { a: "ア", i: "イ", u: "ウ", e: "エ", o: "オ" };
+const vowelOf = (phones) => phones?.findLast((phone) => phone in VOWELS);
+const oneMora = (kana, small) => kana.length === 1 && kana !== "ー" && SMALL.includes(small) && morasOf(kana + small).length === 1;
+// 前の母音を伸ばす音になりうる、オ段の後の ウ と、エ段の後の イ。
+const lengthens = (before, phones) => phones.length === 1 && ["ou", "ei"].includes(before + phones[0]);
+
+/** 読みのモーラ { kana, marks: 後ろの ' / _, first: 句の初めか, phones }。文末の印は除く。 */
+function units(reading) {
+  return reading.replace(/[。？！]/g, "").split(/(?<=[/_])/).flatMap((phrase) => {
+    const phones = morasOf(phrase.replace(/['/_]/g, ""));
+    const out = [];
+    for (const char of phrase) {
+      const last = out[out.length - 1];
+      if ("'/_".includes(char)) {
+        if (last) last.marks += char;
+      } else if (last && oneMora(last.kana, char)) {
+        last.kana += char;
+      } else {
+        out.push({ kana: char, marks: "", first: !last, phones: phones[out.length] });
+      }
+    }
+    return out;
+  });
+}
+
+/**
+ * chibi-yomi の `tokens` と `long` を、`long` 無しで同じ音になる読みにする（キョ'ウワ -> キョ'ーワ）。
+ * 同じ音かは chibi-runtime の layer1 で決まる。
+ */
+export function spokenForm(tokens, long) {
+  const all = units(tokens);
+  let before, carried;
+  return all.map(({ kana, marks, first, phones }, j) => {
+    const lengthened = long[j] && lengthens(before, phones);
+    const spoken = lengthened ? before : vowelOf(phones);
+    // layer1 の ー は、同じ句の中の直前の母音を伸ばす。句の初めや、直前の母音が変わった所では、母音のカナで書く。
+    const bar = !first && carried === spoken;
+    if (lengthened || (kana === "ー" && phones[0] !== "N")) kana = bar ? "ー" : VOWELS[spoken];
+    before = spoken;
+    carried = spoken ?? (first ? undefined : carried);
+    return kana + marks;
+  }).join("");
+}
+
+/** 読みの音。モーラごとの音素の配列。 */
+export const morasOfReading = (reading) => units(reading).map(({ phones }) => phones);
+
+/** トウキョウ と トーキョー を同じにする。chibi-yomi の evaluate.py の normalized と同じ。 */
+export function normalized(moras) {
+  let before;
+  return moras.map((phones) => {
+    const mora = lengthens(before, phones) ? [before] : phones;
+    before = vowelOf(mora);
+    return mora;
+  });
+}
+
+/** イウ と ユウ を同じにする。evaluate.py の iu と同じ。 */
+export const iu = (moras) => moras.map((mora, k) => (mora.join() === "i" && moras[k + 1]?.join() === "u" ? ["y", "u"] : mora));
+
+export const sameMoras = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const compared = (reading) => iu(normalized(morasOfReading(reading)));
+
+/** 2 つの読みの音が同じか。句・休み・文末・アクセントの違いは数えない。読めなかった（null）ものは、何とも同じでない。 */
+export const sameReading = (a, b) => a !== null && b !== null && sameMoras(compared(a), compared(b));
+
+/** `reading` を、`other` と音の違う所とそうでない所に分ける。[{ text, differs }] */
+export function differences(reading, other) {
+  const a = compared(reading).map(String), b = compared(other).map(String);
+  // a の i 番目、b の j 番目から後ろで、そろえられるモーラの最大の数。
+  const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+    }
+  }
+  const out = [];
+  let j = 0;
+  units(reading).forEach(({ kana, marks }, i) => {
+    while (j < b.length && a[i] !== b[j] && common[i][j + 1] >= common[i + 1][j]) j += 1;
+    const differs = a[i] !== b[j];
+    if (!differs) j += 1;
+    const last = out[out.length - 1];
+    if (last?.differs === differs) last.text += kana + marks;
+    else out.push({ text: kana + marks, differs });
+  });
+  const mark = /[。？！]$/.exec(reading)?.[0];
+  if (mark) out.push({ text: mark, differs: false });
+  return out;
+}

@@ -11,15 +11,14 @@ permissions:
   pages: write
   id-token: write
 
-# 1 つずつ出す。出している途中のものは止めない。
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
   deploy:
     # 手動で別のブランチから起動しても、出さない。
     if: github.ref == 'refs/heads/main'
+    # 1 つずつ出す。出している途中のものは止めない。workflow の全体に付けると、上の if で飛ばす起動が、待っている main の公開を取り消す。
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

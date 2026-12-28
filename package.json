@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
     "test:browser": "node test/browser.mjs",
-    "demo": "node demo/serve.mjs"
+    "demo": "node demo/serve.mjs",
+    "demo:build": "node demo/build.mjs"
   },
   "dependencies": {
     "chibi-runtime": "0.6.0",

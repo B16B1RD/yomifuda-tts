@@ -35,11 +35,16 @@ export async function serveFiles(root, { port = 0, served = () => {} } = {}) {
   return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
 }
 
+/** 3 本を publish して、読者に配るファイルを `dir` に置く。 */
+export async function publishArticles(dir, { voice } = {}) {
+  for (const name of ARTICLES) {
+    if (await publish(`${ROOT}${name}.html`, dir, { voice, print() {} })) throw new Failure(`demo/${name}.html の読みが決まっていません。`);
+  }
+}
+
 /** 3 本とも publish してから、demo/ を配る。 */
 export async function serve(options) {
-  for (const name of ARTICLES) {
-    if (await publish(`${ROOT}${name}.html`, `${ROOT}yomifuda`, { print() {} })) throw new Failure(`demo/${name}.html の読みが決まっていません。`);
-  }
+  await publishArticles(`${ROOT}yomifuda`);
   return serveFiles(ROOT, options);
 }
 

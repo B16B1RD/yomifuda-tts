@@ -32,6 +32,13 @@
 ## デモを動かす
 
 実際の記事 3 本（随筆、技術ブログ、オープンソースの手引き）を、確かめた読みで読み上げます。
+Chrome などの Chromium 系のブラウザで次の URL を開き、記事を選んで「読み上げる」を押すだけで聴けます。
+
+**<https://b16b1rd.github.io/yomifuda-tts/>**
+
+声のモデル（3.1 MB）は、初めて押したときに読み込みます。
+
+### 手元で動かす
 
 用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome などの Chromium 系のブラウザです。
 
@@ -48,6 +55,8 @@ npm run demo
 （環境変数 `XDG_CACHE_HOME` があれば、その下の `yomifuda-tts/models`）。要らなくなったら、このディレクトリごと消せます。
 デモの記事は読みがもう決まっているので、読み手のモデルは取りません。
 「429 Too Many Requests」などと出て取れなかったときは、少し待ってから、もう一度実行してください。
+
+公開しているデモは、`npm run demo:build` が `out/site/` に作るファイルを、main に push するたびに GitHub Pages へ出したものです。
 
 `npm ci` の終わりに、linkedom が使う domutils について脆弱性の警告が出ます（2026 年 12 月の時点）。極端に入れ子の深い HTML で、遅くなったり止まったりするものです。
 書き手が自分の HTML を読むときにだけ使い、読者には配らないので、そのままにしています。他人の作った HTML を check にかけるときは、気を付けてください。
@@ -325,7 +334,7 @@ chibi-tts は「どう読むか」と「声を作る」が分かれていて、�
 | そのうち、音を直した文 | 1 | 2 | 7 |
 | 見る文に出ず、全文を読んで直した文 | 6 | 1 | 2 |
 | **読者が読み込む量** | | | |
-| 開いただけのとき（ページを含む） | 35.7 kB | 41.9 kB | 39.6 kB |
+| 開いただけのとき（ページを含む） | 36.1 kB | 42.3 kB | 40.0 kB |
 | 初めて押したとき | 3380.8 kB | 3397.6 kB | 3388.4 kB |
 | 2 度目に開いて押したとき | 280.7 kB | 297.5 kB | 288.3 kB |
 
@@ -439,7 +448,7 @@ publish が置く `yomifuda/chibi-runtime/` は、npm の配布物から声に�
 |---|---|---|---|
 | 茶わんの湯 | 寺田寅彦。底本は「日本の名随筆33　水」（作品社）。入力は砂場清隆さん、校正は田中敬三さん、[青空文庫](https://www.aozora.gr.jp/) | 著作権の保護期間が満了 | テキストを HTML にし、傍点を除いた |
 | [よくあるKubernetesの7つの落とし穴](https://kubernetes.io/ja/blog/2025/10/20/seven-kubernetes-pitfalls-and-how-to-avoid/) | Abdelkoddous Lhajouji さん著、Takuya Hashimoto さん訳、The Kubernetes Authors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Markdown を HTML にした |
-| [あなたのプロジェクトのユーザーを見つけよう](https://opensource.guide/ja/finding-users/) | Open Source Guides、GitHub とコントリビューター | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Markdown を HTML にし、画像を除いた |
+| [あなたのプロジェクトのユーザーを見つけよう](https://opensource.guide/ja/finding-users/) | © Open Source Guides authors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Markdown を HTML にし、画像を除いた |
 
 3 本とも、読み上げのボタンと読みのファイルを足しています。書いた人や訳した人が、この道具を勧めているわけではありません。
 

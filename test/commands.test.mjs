@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ensure, voiceModel } from "../src/models.mjs";
+import { Worker } from "node:worker_threads";
+import { voiceModel } from "../src/models.mjs";
 import { check } from "../src/check.mjs";
 import { publish, VOICE_PATH } from "../src/publish.mjs";
 import { review } from "../src/review.mjs";
@@ -454,14 +456,34 @@ test("モデルを取れなかったときも、途中で切れたときも、�
   await assert.rejects(voiceModel(), /壊れています/);
 });
 
-test("同じプロセスで同じモデルを同時に取っても、どれも成功し、書きかけを残さない", async (t) => {
-  const dir = await emptyCache(t), bytes = Buffer.alloc(3e6, "重み");
-  const model = { path: join("fake", "model.gguf"), size: bytes.length, get: async () => bytes };
-  const results = await Promise.allSettled([ensure(model), ensure(model), ensure(model)]);
-  const file = join(dir, "yomifuda-tts", "models", model.path);
-  assert.deepEqual(results, results.map(() => ({ status: "fulfilled", value: file })));
-  assert.ok(bytes.equals(await readFile(file)));
-  assert.deepEqual(await filesIn(dir), ["model.gguf"]);
+// worker どうしは pid が同じで、モジュールの変数は別。全部の worker が get まで来るのを待ち、書き込みを一斉に始める。
+const WORKERS = 4;
+const ENSURE_IN_WORKER = `
+  const { parentPort, workerData: { models, path, bytes, gate } } = require("node:worker_threads");
+  console.error = () => {};
+  const get = async () => {
+    if (Atomics.add(gate, 0, 1) < ${WORKERS - 1}) return Atomics.wait(gate, 1, 0, 10_000), bytes;
+    Atomics.store(gate, 1, 1);
+    Atomics.notify(gate, 1);
+    return bytes;
+  };
+  import(models).then(({ ensure }) => ensure({ path, size: bytes.length, get }))
+    .catch(String).then((answer) => parentPort.postMessage(answer));
+`;
+
+test("worker どうしで同じモデルを同時に取っても、どれも成功し、書きかけを残さない", async (t) => {
+  const dir = await emptyCache(t), bytes = Buffer.alloc(3e6, "重み"), path = join("fake", "model.gguf");
+  const workerData = { models: new URL("../src/models.mjs", import.meta.url).href, path, bytes, gate: new Int32Array(new SharedArrayBuffer(8)) };
+  const workers = Array.from({ length: WORKERS }, () => new Worker(ENSURE_IN_WORKER, { eval: true, workerData }));
+  try {
+    const answers = await Promise.all(workers.map(async (worker) => (await once(worker, "message"))[0]));
+    const file = join(dir, "yomifuda-tts", "models", path);
+    assert.deepEqual(answers, workers.map(() => file));
+    assert.ok(bytes.equals(await readFile(file)));
+    assert.deepEqual(await filesIn(dir), ["model.gguf"]);
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  }
 });
 
 const cli = (...args) => new Promise((resolve) => {

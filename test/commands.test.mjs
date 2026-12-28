@@ -40,6 +40,14 @@ test("check は、食い違う文だけを確認待ちにして、2 つの読み
   assert.match(output, /人気のない道。\n.*ニンキノ.*\n.*ヒトケ'ノ/);
 });
 
+test("check は、読みのファイルの置き場のディレクトリが無ければ作る", async (t) => {
+  const { dir, page } = await site(t, ARTICLE);
+  await writeFile(page, html(ARTICLE).replace("article.yomi.json", "yomi/ja/a.yomi.json"));
+  await run(page);
+  const { sentences } = JSON.parse(await readFile(join(dir, "yomi/ja/a.yomi.json"), "utf8"));
+  assert.deepEqual(sentences.map(({ by }) => by), ["agreed", "pending", "agreed"]);
+});
+
 test("1 文を変えると、読み手に渡るのはその 1 文だけで、ほかの行は残る", async (t) => {
   const { page, write, entries, save } = await site(t, ARTICLE);
   await save(DECIDED);

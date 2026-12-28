@@ -1,7 +1,7 @@
 // 書き手の HTML と、その隣の読みのファイル。
 import { existsSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseHTML } from "linkedom";
 import { match, parse, serialize } from "../web/readings.mjs";
@@ -60,9 +60,10 @@ export async function openPage(path) {
 /** 文ごとの読みの行。無ければ null。 */
 export const rowsOf = ({ sentences, entries }) => match(sentences, entries ?? []);
 
-/** 途中で止まっても書きかけが残らないように、別の名前で書いてから置き換える。 */
+/** 途中で止まっても書きかけが残らないように、別の名前で書いてから置き換える。置き場のディレクトリが無ければ作る。 */
 export async function replaceFile(path, content) {
   const part = `${path}.${process.pid}.part`;
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(part, content);
   await rename(part, path);
 }

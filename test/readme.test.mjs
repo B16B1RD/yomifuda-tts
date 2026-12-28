@@ -27,7 +27,9 @@ test("README の、記事 3 本の数字は、測定の結果と同じ", async (
        row("見つけた文", ...each(({ plain }) => plain.found)), row("見逃した文", ...each(({ plain }) => plain.missed.length)),
        row("書き手が見る文（字）", ...each(({ plain }) => `${plain.pending}（${plain.pendingLetters}）`)),
        row("書き手が見る文（字）", ...each(({ helped }) => `${helped.pending}（${helped.pendingLetters}）`)),
-       row("そのうち、選ぶだけで済む文", ...each(({ helped }) => helped.chosen)), row("そのうち、手で直す文", ...each(({ helped }) => helped.written)),
+       row("そのうち、候補のまま選んだ文", ...each(({ helped }) => helped.chosen)),
+       row("そのうち、アクセントか区切りだけ直した文", ...each(({ helped }) => helped.touched)), row("そのうち、音を直した文", ...each(({ helped }) => helped.written)),
+       `3 本で ${sum(each(({ helped }) => helped.chosen))} 文だけです。残りの ${sum(each(({ helped }) => helped.touched + helped.written))} 文は`,
        row("見る文に出ず、全文を読んで直した文", ...each(({ helped }) => helped.corrected)), `左から ${each(({ helped }) => helped.correctedSounds).join("、")} 文です`,
        `誤読のある ${sum(each(({ plain }) => plain.misread))} 文のうち ${sum(each(({ plain }) => plain.found))} 文を見つけ、${missed} 文を見逃しました`,
        `上の 3 本では ${missed} 文ありました`, `${articles[1].plain.pending} 文が ${articles[1].helped.pending} 文に減りました`);

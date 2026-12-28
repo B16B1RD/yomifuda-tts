@@ -211,21 +211,30 @@ const hear = (page) => page.evaluate(() => {
     if (message.type === "say") asked.push([message.reading[0], message.voice, message.speed, message.pitch]);
     return postMessage.call(this, message, ...rest);
   };
+  // 音声のスレッドで聴く。画面のスレッドで聴くと、混んだときに聴きもらして、鳴り続けた 1 文が 2 つに割れて残る。
+  const EAR = `registerProcessor("ear", class extends AudioWorkletProcessor {
+    process([[samples]]) {
+      // 音の境目を含む分は、どの音か決められないので数えない。
+      if (samples) this.port.postMessage({ level: samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null, seconds: samples.length / sampleRate });
+      return true;
+    }
+  });`;
   const { connect } = AudioNode.prototype;
   AudioNode.prototype.connect = function (to, ...rest) {
-    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
-    // 同じ context の音は、1 つの耳でまとめて聴く。
-    if (globalThis.ear?.context === this.context) return connect.call(this, ear, ...rest);
-    globalThis.ear = this.context.createScriptProcessor(512, 1, 1);
-    ear.onaudioprocess = ({ inputBuffer, outputBuffer }) => {
-      const samples = inputBuffer.getChannelData(0);
-      outputBuffer.copyToChannel(samples, 0);
-      // 音の境目を含む分は、どの音か決められないので数えない。
-      const level = samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null;
-      levels.push({ level, seconds: inputBuffer.duration });
-    };
-    connect.call(ear, to);
-    return connect.call(this, ear, ...rest);
+    if (to instanceof AudioDestinationNode) connect.call(this, this.context.ear, ...rest);
+    return connect.call(this, to, ...rest);
+  };
+  globalThis.AudioContext = class extends AudioContext {
+    // 同じ context の音は、1 つの耳でまとめて聴く。音が鳴り始める前に、耳の用意は済む。
+    ear = new GainNode(this);
+    constructor() {
+      super();
+      this.audioWorklet.addModule(URL.createObjectURL(new Blob([EAR], { type: "text/javascript" }))).then(() => {
+        const ear = new AudioWorkletNode(this, "ear", { numberOfOutputs: 0 });
+        ear.port.onmessage = ({ data }) => levels.push(data);
+        connect.call(this.ear, ear);
+      });
+    }
   };
 });
 /** 聞こえた順の [声, 何番目の文, 終わりまで鳴ったか]。高さを下げた声は、名の前に「低い」が付く。 */

@@ -39,9 +39,9 @@ test("デモの配信は、置き場の中のファイルだけを、動く種�
 
 const PAGES = ["index", ...ARTICLES].map((name) => `${name}.html`);
 const LICENSE = "https://creativecommons.org/licenses/by/4.0";
-// 記事ごとの、権利表示に要るもの。says は、空白を除いた文と照らす。リンクは、この URL で始まればよい。
+// 記事ごとの、権利表示に要るもの。says と credits は、空白を除いた文と照らす。credits は、記事のページにだけある。リンクは、この URL で始まればよい。
 const RIGHTS = {
-  chawan: { says: [/寺田寅彦/, /保護期間が?満了/], links: [], source: "https://www.aozora.gr.jp" },
+  chawan: { says: [/寺田寅彦/, /保護期間[がは]?満了/], credits: [/日本の名随筆/, /砂場清隆/, /田中敬三/], links: [], source: "https://www.aozora.gr.jp" },
   kubernetes: { says: [/AbdelkoddousLhajouji/, /TakuyaHashimoto/, /TheKubernetesAuthors/], links: [LICENSE], source: "https://kubernetes.io/ja/blog/2025/10/20/seven-kubernetes-pitfalls-and-how-to-avoid" },
   opensource: { says: [/OpenSourceGuidesauthors/], links: [LICENSE], source: "https://opensource.guide/ja/finding-users" },
 };
@@ -115,11 +115,11 @@ test("どのページにも、非公式の派生であることと、記事の�
     assert.match(plain(footer), /SimulacraInc\./, name);
     for (const url of ["https://github.com/simulacra-inc/chibi-tts", "https://github.com/B16B1RD/yomifuda-tts"]) assert.ok(links(footer).some((href) => href.startsWith(url)), `${name} のフッターに ${url} へのリンクが無い`);
     for (const article of top ? ARTICLES : [name.replace(".html", "")]) {
-      const { says, links: urls, source } = RIGHTS[article];
+      const { says, credits = [], links: urls, source } = RIGHTS[article];
       // トップでは、その記事へのリンクのある項目に、権利表示がある。元の記事と変えた点は、記事のページにだけある。
       const place = top ? Array.from(document.querySelectorAll("li")).find((item) => links(item).some((href) => inside(name, href) === `${article}.html`)) : footer;
       assert.ok(place, `${name} に、${article}.html へのリンクのある項目が無い`);
-      for (const pattern of top ? says : [...says, ...CHANGES]) assert.match(plain(place), pattern, `${name} の ${article}`);
+      for (const pattern of top ? says : [...says, ...credits, ...CHANGES]) assert.match(plain(place), pattern, `${name} の ${article}`);
       for (const url of top ? urls : [...urls, source]) assert.ok(links(place).some((href) => href.startsWith(url)), `${name} の ${article} に、${url} へのリンクが無い`);
     }
   }

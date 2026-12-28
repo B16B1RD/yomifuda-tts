@@ -9,7 +9,8 @@
   "bin": { "yomifuda": "bin/yomifuda.mjs" },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
-    "test:browser": "node test/browser.mjs"
+    "test:browser": "node test/browser.mjs",
+    "demo": "node demo/serve.mjs"
   },
   "dependencies": {
     "chibi-runtime": "0.6.0",

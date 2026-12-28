@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join, resolve, sep } from "node:path";
-import test, { after, before } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { parseHTML } from "linkedom";
 import { build } from "../demo/build.mjs";
 import { ARTICLES, serveFiles } from "../demo/serve.mjs";
@@ -50,6 +50,9 @@ const ROWS = [
   { text: "まだ確かめていない文。", by: "pending", candidates: { "chibi-yomi": "ア。", mecari: "イ。" } }, { text: "終わり。", reading: "オワリ。", by: "agreed" },
 ];
 const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm" };
+
+// ほとんどが音の鳴り終わりを待つ時間なので、集めておいて、最後に並べて流す。
+const tests = [], test = (...given) => tests.push(given);
 
 let browser;
 before(async () => { browser = await playwright.chromium.launch(); });
@@ -749,3 +752,5 @@ test("明るい地でも暗い地でも、画面を写せる", async (t) => {
     await checking.screenshot({ path: join(out, `review-${colorScheme}.png`), fullPage: true });
   }
 });
+
+describe("ブラウザ", { concurrency: 6 }, () => { for (const given of tests) it(...given); });

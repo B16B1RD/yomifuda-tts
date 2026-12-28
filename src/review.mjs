@@ -24,19 +24,24 @@ class Refused extends Error {
   }
 }
 
-/** 画面に出すもの。候補は、もう一方と音の違う所が分かる形にする。 */
+/** 2 つの候補を、もう一方と音の違う所が分かる形にする。読めなかった候補は null。 */
+function shownCandidates({ mecari, "chibi-yomi": yomi }) {
+  const whole = (reading) => [{ text: reading, differs: false }];
+  const [a, b] = mecari === null || yomi === null ? [whole(mecari), whole(yomi)] : differences(mecari, yomi);
+  return { mecari: mecari === null ? null : { reading: mecari, parts: a }, "chibi-yomi": yomi === null ? null : { reading: yomi, parts: b } };
+}
+
+/** 画面に出すもの。 */
 async function state(path) {
   const page = await openPage(path);
   const rows = rowsOf(page), seen = new Map();
-  const parts = (reading, other) => (reading === null ? null : { reading, parts: other === null ? [{ text: reading, differs: false }] : differences(reading, other) });
   return {
     title: page.title || shown(page.page), voice: page.voice, speed: page.speed,
     sentences: page.sentences.map(({ text }, i) => {
       const nth = seen.get(text) ?? 0;
       seen.set(text, nth + 1);
-      const { by = null, reading, candidates } = rows[i] ?? {};
-      return { text, nth, by, reading, candidates: candidates && {
-        mecari: parts(candidates.mecari, candidates["chibi-yomi"]), "chibi-yomi": parts(candidates["chibi-yomi"], candidates.mecari) } };
+      const { by = null, reading, candidates, previous } = rows[i] ?? {};
+      return { text, nth, by, reading, previous, candidates: candidates && shownCandidates(candidates) };
     }),
   };
 }

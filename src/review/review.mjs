@@ -52,27 +52,46 @@ async function listen(reading, tell) {
 }
 
 function card(sentence, i) {
-  const { text, nth, candidates } = sentence;
+  const { text, nth, candidates, previous = [] } = sentence;
   const message = element("p", { className: "message", id: `message-${i}` });
   message.setAttribute("role", "status");
   const tell = (words, error = false) => {
     message.textContent = words;
     message.classList.toggle("error", error);
   };
-  // 初めは Mecari を選んでおく。JSUT 1,000 文で食い違った 119 文のうち、正しいのは Mecari だけが 85、chibi-yomi だけが 7 だった。
-  const input = element("input", { type: "text", spellcheck: false, autocomplete: "off",
-                                   defaultValue: sentence.reading ?? candidates?.mecari?.reading ?? candidates?.["chibi-yomi"]?.reading ?? "" });
+  // 同じ文に前に決めた読みがあれば、それを初めに入れておく。いくつもあれば、どれがこの文のものか分からないので、選んでもらう。
+  const decided = new Set(previous.filter((row) => row.text === text).map(({ reading }) => reading));
+  let unchosen = decided.size > 1;
+  // 無ければ Mecari を選んでおく。食い違った文では、Mecari のほうが正しいことがずっと多い（README の「測った結果」）。
+  const first = unchosen ? "" : [...decided][0] ?? candidates?.mecari?.reading ?? candidates?.["chibi-yomi"]?.reading ?? "";
+  const input = element("input", { type: "text", spellcheck: false, autocomplete: "off", defaultValue: sentence.reading ?? first });
   input.setAttribute("aria-label", `読み: ${text}`);
   input.setAttribute("aria-describedby", message.id);
   const form = element("form");
   form.dataset.key = JSON.stringify([text, nth]);
 
   const radios = [];
+  /** 欄と同じ読みの候補を選んだ印にする。2 つの候補が同じ読みなら、いま選んでいる方か、先の方。 */
+  const mark = () => {
+    const same = radios.filter(([, value]) => !unchosen && value === tidy(input.value)).map(([radio]) => radio);
+    const chosen = same.find((radio) => radio.checked) ?? same[0];
+    for (const [radio] of radios) radio.checked = radio === chosen;
+  };
+  const edited = () => {
+    unchosen = false;
+    const reading = tidy(input.value);
+    mark();
+    tell(readingError(reading, layer1) ?? "", true);
+  };
+  const fill = (reading) => {
+    input.value = reading;
+    edited();
+  };
   const choices = Object.entries(candidates ?? {}).map(([name, candidate]) => {
     if (!candidate) return element("p", { className: "choice" }, element("span", { className: "name", textContent: NAMES[name] }), "読めませんでした");
     const { reading, parts } = candidate;
-    const radio = element("input", { type: "radio", name: "candidate", checked: input.value === reading });
-    radio.addEventListener("change", () => { input.value = reading; tell(""); });
+    const radio = element("input", { type: "radio", name: "candidate" });
+    radio.addEventListener("change", () => fill(reading));
     radios.push([radio, reading]);
     const kana = element("span", { className: "kana" }, ...parts.map((part) => (part.differs ? element("mark", { textContent: part.text }) : part.text)));
     if (!reading) kana.textContent = "（読むものが無い）";
@@ -82,12 +101,21 @@ function card(sentence, i) {
     return element("div", { className: "choice" },
                    element("label", {}, radio, element("span", { className: "name", textContent: NAMES[name] }), kana), button);
   });
+  mark();
 
-  input.addEventListener("input", () => {
-    const reading = tidy(input.value);
-    for (const [radio, value] of radios) radio.checked = value === reading;
-    tell(readingError(reading, layer1) ?? "", true);
+  const before = previous.map((row) => {
+    const button = element("button", { type: "button", textContent: "欄に入れる" });
+    button.setAttribute("aria-label", `前に決めた読みを欄に入れる: ${row.reading || "読まない"}`);
+    button.addEventListener("click", () => {
+      fill(row.reading);
+      input.focus();
+    });
+    const kana = element("span", { className: "kana", textContent: row.reading || "（読まない）" });
+    if (row.text !== text) kana.append(element("span", { className: "old", textContent: `直す前の文: ${row.text}` }));
+    return element("div", { className: "choice" }, element("div", {}, element("span", { className: "name", textContent: "前に決めた読み" }), kana), button);
   });
+
+  input.addEventListener("input", edited);
   const hear = element("button", { type: "button", textContent: "この読みを聴く" });
   hear.addEventListener("click", () => listen(tidy(input.value), tell));
   form.addEventListener("keydown", (event) => {
@@ -97,13 +125,14 @@ function card(sentence, i) {
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (unchosen) return tell("この文には、前に決めた読みがいくつもあります。どれかを選ぶか、欄に書いてください。", true);
     const { ok, answer } = await post("/api/decide", { text, nth, reading: input.value });
     if (!ok) {
       tell(answer.error, true);
       input.focus();
       return;
     }
-    Object.assign(sentence, { by: "writer", reading: answer.reading, candidates: undefined });
+    Object.assign(sentence, { by: "writer", reading: answer.reading, candidates: undefined, previous: undefined });
     const next = form.nextElementSibling ?? form.previousElementSibling;
     if (all.checked) form.replaceWith(card(sentence, i));
     else form.remove();
@@ -114,7 +143,7 @@ function card(sentence, i) {
 
   const around = (other) => element("p", { className: "around", textContent: other?.text ?? "" });
   form.append(around(page.sentences[i - 1]), element("p", { className: "text", textContent: text }), around(page.sentences[i + 1]),
-              ...choices, element("div", { className: "edit" }, input, element("button", { type: "submit", textContent: "この読みで決める" }), hear), message);
+              ...choices, ...before, element("div", { className: "edit" }, input, element("button", { type: "submit", textContent: "この読みで決める" }), hear), message);
   if (all.checked) form.prepend(element("p", { className: "around", textContent: BY[sentence.by] }));
   return form;
 }

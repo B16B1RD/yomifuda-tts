@@ -71,19 +71,6 @@ const compared = (reading) => iu(normalized(morasOfReading(reading)));
 /** 2 つの読みの音が同じか。句・休み・文末・アクセントの違いは数えない。読めなかった（null）ものは、何とも同じでない。 */
 export const sameReading = (a, b) => a !== null && b !== null && sameMoras(compared(a), compared(b));
 
-/** `reading` の中に、`parts` の音がこの順にあるか。語の読みが、いまの読みに使われているかを見る。 */
-export function says(reading, parts) {
-  const all = morasOfReading(reading);
-  let at = 0;
-  return parts.every((part) => {
-    const wanted = compared(part), { length } = wanted;
-    // 前の文字の母音につられて長音とみなさないように、語の長さだけ切り出してから比べる（モノ/ウズ の ウズ）。
-    while (at + length <= all.length && !sameMoras(iu(normalized(all.slice(at, at + length))), wanted)) at += 1;
-    at += length;
-    return at <= all.length;
-  });
-}
-
 /**
  * chibi-yomi の読みの イウ のうち、Mecari が ユー と読んだ所を ユー にする。chibi-tts はカナのとおりに話すので、イウ のままだと
  * 「言う」が「イ・ウ」と聞こえる。2 つの読みは、`sameReading` で同じもの。
@@ -108,34 +95,50 @@ export function withBars(kana) {
   }).join("");
 }
 
-/** 2 つの並びで、できるだけ多くの値をそろえたときの、同じ値の番号の組 [[a の番号, b の番号]]。 */
+/**
+ * 2 つの並びで、できるだけ多くの値をそろえたときの、同じ値の番号の組 [[a の番号, b の番号]]。数が同じなら、違う所がなるべく
+ * ひと続きになるものを選ぶ（シジョーエイキ と イチバエイキ で、離れた イ どうしをそろえない）。
+ */
 export function align(a, b) {
-  // a の i 番目、b の j 番目から後ろで、そろえられる値の最大の数。
-  const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+  const table = () => Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  // a の i 番目、b の j 番目から後ろの点数。そろえた数が多いほど高く、同じなら、違う所のかたまりが少ないほど高い。
+  // `inside` は、直前も違う所だったとき。`outside` は、そうでないとき。
+  const inside = table(), outside = table(), one = a.length + b.length + 1;
+  const matched = (i, j) => (i < a.length && j < b.length && a[i] === b[j] ? outside[i + 1][j + 1] + one : -Infinity);
+  for (let i = a.length; i >= 0; i--) {
+    for (let j = b.length; j >= 0; j--) {
+      if (i === a.length && j === b.length) continue;
+      const skipped = Math.max(inside[i + 1]?.[j] ?? -Infinity, inside[i][j + 1] ?? -Infinity);
+      inside[i][j] = Math.max(matched(i, j), skipped);
+      outside[i][j] = Math.max(matched(i, j), skipped - 1);
     }
   }
   const out = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (a[i] === b[j]) out.push([i++, j++]);
-    else if (common[i][j + 1] >= common[i + 1][j]) j += 1;
-    else i += 1;
+  for (let i = 0, j = 0, score = outside; i < a.length && j < b.length;) {
+    if (matched(i, j) === score[i][j]) {
+      out.push([i++, j++]);
+      score = outside;
+    } else {
+      if (inside[i][j + 1] >= inside[i + 1][j]) j += 1;
+      else i += 1;
+      score = inside;
+    }
   }
   return out;
 }
 
-/** `reading` を、`other` と音の違う所とそうでない所に分ける。[{ text, differs }] */
-export function differences(reading, other) {
-  const same = new Set(align(compared(reading).map(String), compared(other).map(String)).map(([i]) => i));
-  const out = [];
-  units(reading).forEach(({ kana, marks }, i) => {
-    const differs = !same.has(i), last = out[out.length - 1];
-    if (last?.differs === differs) last.text += kana + marks;
-    else out.push({ text: kana + marks, differs });
+/** 2 つの読みを、それぞれ、もう一方と音の違う所とそうでない所に分ける。[[{ text, differs }], [{ text, differs }]] */
+export function differences(...readings) {
+  const pairs = align(...readings.map((reading) => compared(reading).map(String)));
+  return readings.map((reading, side) => {
+    const same = new Set(pairs.map((pair) => pair[side])), out = [];
+    units(reading).forEach(({ kana, marks }, i) => {
+      const differs = !same.has(i), last = out[out.length - 1];
+      if (last?.differs === differs) last.text += kana + marks;
+      else out.push({ text: kana + marks, differs });
+    });
+    const mark = /[。？！]$/.exec(reading)?.[0];
+    if (mark) out.push({ text: mark, differs: false });
+    return out;
   });
-  const mark = /[。？！]$/.exec(reading)?.[0];
-  if (mark) out.push({ text: mark, differs: false });
-  return out;
 }

@@ -54,10 +54,13 @@ test("音が同じなら同じ読みとみなし、アクセント・区切り�
 });
 
 test("2 つの読みの違う所だけを示す", () => {
-  const marked = (a, b) => differences(a, b).map(({ text, differs }) => (differs ? `[${text}]` : text)).join("");
-  assert.equal(marked("ニンキノ/ナイ/ミチ。", "ヒトケ'ノ/ナ'イ/ミチ。"), "[ニンキ]ノ/ナイ/ミチ。");
-  assert.equal(marked("トウキョウト。", "トーキョーフ。"), "トウキョウ[ト]。");
-  assert.equal(marked("イッタ。", "イッタ'？"), "イッタ。");
+  const marked = (a, b) => differences(a, b).map((parts) => parts.map(({ text, differs }) => (differs ? `[${text}]` : text)).join(""));
+  assert.deepEqual(marked("ニンキノ/ナイ/ミチ。", "ヒトケ'ノ/ナ'イ/ミチ。"), ["[ニンキ]ノ/ナイ/ミチ。", "[ヒトケ']ノ/ナ'イ/ミチ。"]);
+  assert.deepEqual(marked("トウキョウト。", "トーキョーフ。"), ["トウキョウ[ト]。", "トーキョー[フ]。"]);
+  assert.deepEqual(marked("イッタ。", "イッタ'？"), ["イッタ。", "イッタ'？"]);
+  // 後ろの イ と前の イ をそろえても、そろう数は同じ。色が 1 か所にまとまる方を選び、2 つの読みの同じ所に付ける。
+  assert.deepEqual(marked("ヒトケノナ'イ/ミチオ/アル'イテ_シジョーエ/イキマ'シタ。", "ニンキノ/ナ'イ/ミチヲ/アル'イテ_イ'チバエ/イキマ'シタ。"),
+                   ["[ヒトケ]ノナ'イ/ミチオ/アル'イテ_[シジョー]エ/イキマ'シタ。", "[ニンキ]ノ/ナ'イ/ミチヲ/アル'イテ_[イ'チバ]エ/イキマ'シタ。"]);
 });
 
 const readers = (yomi, mecari = () => "") => ({ yomi: { read: (text) => JSON.stringify(yomi(text)) }, mecari: { reading: mecari } });

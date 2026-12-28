@@ -10,9 +10,12 @@
 </head>
 <body>
 <div class="listen">
-<yomifuda-player for="article" readings="chawan.yomi.json" voice="mio" pitch="1"></yomifuda-player>
+<yomifuda-player for="article" readings="chawan.yomi.json" voice="mio" speed="1" pitch="1"></yomifuda-player>
+<div class="choices">
 <label>声 <select name="voice"><option>mio</option><option>yamato</option></select></label>
 <label>高さ <select name="pitch"><option value="1.2">高い</option><option value="1.1">少し高い</option><option value="1" selected>そのまま</option><option value="0.9">少し低い</option><option value="0.8">低い</option><option value="0.7">かなり低い</option></select></label>
+<label>速さ <select name="speed"><option value="0.8">ゆっくり</option><option value="0.9">少しゆっくり</option><option value="1" selected>ふつう</option><option value="1.2">少し速い</option><option value="1.4">速い</option></select></label>
+</div>
 </div>
 <article id="article">
 <h1>茶わんの湯</h1>

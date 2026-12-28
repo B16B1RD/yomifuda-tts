@@ -96,7 +96,7 @@ test("公開物のページの参照は、サイトの下の道筋に置いて�
         reached.push({ element, path });
       }
     }
-    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。声と高さの欄は voice.mjs で動く。
+    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。声と高さと速さの欄は voice.mjs で動く。
     const needed = name === "index.html" ? ARTICLES.map((article) => ["a", `${article}.html`])
       : [['script[type="module"]', "yomifuda/yomifuda.mjs"], ['script[type="module"]', "voice.mjs"], ["yomifuda-player", name.replace(".html", ".yomi.json")]];
     for (const [selector, path] of [["link", "article.css"], ...needed]) {

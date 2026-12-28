@@ -47,6 +47,15 @@ test("段落・見出し・項目・br で文が切れる", () => {
                    ["見出し", "一行目", "二行目", "項目", "次", "地の文", "箱", "続き"]);
 });
 
+test("文の中のルビを、もとの文字と読みの組で返す", () => {
+  const rubies = (body) => collect(root(body)).map((sentence) => sentence.rubies);
+  assert.deepEqual(rubies("<p>前の文。<ruby>心<rp>（</rp><rt>しん</rt><rp>）</rp></ruby>と<ruby><em>見物</em><rt> みもの </rt></ruby>。次の文。</p>"),
+                   [[], [{ base: "心", reading: "しん" }, { base: "見物", reading: "みもの" }], []]);
+  // 1 文字ずつのルビは 1 つの語にまとめ、読みの無い所は書かれた文字のままにする。
+  assert.deepEqual(rubies("<ruby>食<rt>た</rt>べ<rt></rt>物<rt>もの</rt></ruby>"), [[{ base: "食べ物", reading: "たべもの" }]]);
+  assert.deepEqual(rubies("<p hidden><ruby>心<rt>しん</rt></ruby></p><p>文<span aria-hidden='true'><ruby>心<rt>しん</rt></ruby></span></p>"), [[]]);
+});
+
 test("読まない要素は飛ばし、ルビや数式では文を切らない", () => {
   assert.deepEqual(texts("<p><ruby>東<rp>（</rp><rt>ひがし</rt><rp>）</rp></ruby>へ<math><mi>x</mi></math>行<script>var a;</script>く。</p>"), ["東へ行く。"]);
   assert.deepEqual(texts("前<pre>code</pre>後"), ["前", "後"]);

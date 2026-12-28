@@ -60,8 +60,11 @@ export async function openPage(path) {
 /** 文ごとの読みの行。無ければ null。 */
 export const rowsOf = ({ sentences, entries }) => match(sentences, entries ?? []);
 
-export async function save(readings, entries) {
-  const part = `${readings}.${process.pid}.part`;
-  await writeFile(part, serialize(entries));
-  await rename(part, readings);
+/** 途中で止まっても書きかけが残らないように、別の名前で書いてから置き換える。 */
+export async function replaceFile(path, content) {
+  const part = `${path}.${process.pid}.part`;
+  await writeFile(part, content);
+  await rename(part, path);
 }
+
+export const save = (readings, entries) => replaceFile(readings, serialize(entries));

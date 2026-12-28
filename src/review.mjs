@@ -5,11 +5,13 @@ import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layer1 } from "chibi-runtime/tts";
 import { byText, readingError, tidy } from "../web/readings.mjs";
+import { check } from "./check.mjs";
 import { Failure } from "./failure.mjs";
-import { voiceModel } from "./models.mjs";
+import { loadReaders, voiceModel } from "./models.mjs";
 import { openPage, rowsOf, save, shown } from "./page.mjs";
 import { files, VOICE_PATH } from "./publish.mjs";
 import { differences } from "./reading.mjs";
+import { saveWord, wordError } from "./words.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json" };
@@ -34,7 +36,7 @@ async function state(path) {
       seen.set(text, nth + 1);
       const { by = null, reading, candidates } = rows[i] ?? {};
       return { text, nth, by, reading, candidates: candidates && {
-        "chibi-yomi": parts(candidates["chibi-yomi"], candidates.mecari), mecari: parts(candidates.mecari, candidates["chibi-yomi"]) } };
+        mecari: parts(candidates.mecari, candidates["chibi-yomi"]), "chibi-yomi": parts(candidates["chibi-yomi"], candidates.mecari) } };
     }),
   };
 }
@@ -55,8 +57,23 @@ async function decide(path, { text, nth, reading: written }) {
   return { reading };
 }
 
+/** 語の読みを書き足し、その語のある文と確認待ちの文を読み直す。新しい state を返す。 */
+async function addWord(path, { word: written, reading: kana }, load) {
+  if (typeof written !== "string" || typeof kana !== "string") throw new Refused(400, "word・reading が要ります。");
+  const word = written.normalize("NFKC").trim(), reading = tidy(kana);
+  const error = wordError(word, reading);
+  if (error) throw new Refused(422, error);
+  await saveWord(await openPage(path), word, reading);
+  try {
+    await check(path, { load, print() {} });
+  } catch (failure) {
+    throw new Refused(500, `語は足しましたが、読み直せませんでした。${failure.message}`);
+  }
+  return state(path);
+}
+
 /** 確認画面を出し、{ url, close } を返す。 */
-export async function review(path, { voice = voiceModel, print = console.log } = {}) {
+export async function review(path, { voice = voiceModel, load = loadReaders, print = console.log } = {}) {
   const page = await openPage(path);
   if (!page.entries) throw new Failure(`読みのファイルがありません: ${shown(page.readings)}\n先に yomifuda check ${shown(page.page)} を実行してください。`);
   const assets = await files();
@@ -65,12 +82,16 @@ export async function review(path, { voice = voiceModel, print = console.log } =
   let hosts;
   // 続けて決めたときに、前の書き込みを読み落とさないように、1 つずつ書く。
   let writing = Promise.resolve();
+  // 2 つの読み手は、初めて語を足したときに読み込んで、使い回す。
+  let readers = null;
+  const loadOnce = async () => (readers ??= await load());
+  const posts = { "/api/decide": (body) => decide(path, body), "/api/word": (body) => addWord(path, body, loadOnce) };
 
   async function answer(request) {
     // ほかのサイトのページが、名前の解決を差し替えて（DNS rebinding）ここを読み書きするのを防ぐ。
     if (!hosts.includes(request.headers.host)) throw new Refused(403, "この宛先への要求は受け付けません。");
     const { pathname } = new URL(request.url, "http://localhost");
-    if (request.method === "POST" && pathname === "/api/decide") {
+    if (request.method === "POST" && Object.hasOwn(posts, pathname)) {
       // application/json の POST は、ほかのサイトのページからは許しなしに送れない。
       if (!/^application\/json\s*(;|$)/i.test(request.headers["content-type"] ?? "")) throw new Refused(415, "application/json で送ってください。");
       let body;
@@ -79,7 +100,7 @@ export async function review(path, { voice = voiceModel, print = console.log } =
       } catch {
         throw new Refused(400, "JSON として読めません。");
       }
-      const done = writing.then(() => decide(path, body));
+      const done = writing.then(() => posts[pathname](body));
       writing = done.catch(() => {});
       return { type: ".json", body: JSON.stringify(await done) };
     }

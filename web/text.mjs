@@ -17,10 +17,25 @@ const CLOSING = "」』）)】〉》\"'”’";
 const unread = (element) => SILENT.has(element.localName) || SEPARATE.has(element.localName) || element.hasAttribute("hidden")
   || element.getAttribute("aria-hidden") === "true" || element.hasAttribute("data-yomifuda-skip");
 
-/** 段落ごとの文字の列。空白の続きは 1 つの " " にし、文字は元のテキストノードと位置を持つ。 */
+/** <ruby> の読み。読みの無い所（食<rt>た</rt>べ<rt></rt>物<rt>もの</rt> の べ）は、書かれた文字のまま。 */
+function rubyReading(ruby) {
+  let reading = "", base = "";
+  for (const node of ruby.childNodes) {
+    if (["rt", "rtc"].includes(node.localName)) {
+      reading += node.textContent.trim() || base;
+      base = "";
+    } else if (node.localName !== "rp") {
+      base += node.textContent.trim();
+    }
+  }
+  return reading + base;
+}
+
+/** 段落ごとの文字の列。空白の続きは 1 つの " " にし、文字は元のテキストノードと位置を持つ。`rubies` は、列の中のルビの範囲。 */
 function blocks(root) {
-  const out = [[]];
-  const cut = () => out.push([]);
+  const block = () => Object.assign([], { rubies: [] });
+  const out = [block()];
+  const cut = () => out.push(block());
   const walk = (parent) => {
     for (const node of parent.childNodes) {
       if (node.nodeType === 3) {
@@ -36,7 +51,9 @@ function blocks(root) {
       } else if (node.nodeType === 1) {
         const inline = INLINE.has(node.localName) || SILENT.has(node.localName);
         if (!inline) cut();
+        const current = out[out.length - 1], from = current.length;
         if (!unread(node)) walk(node);
+        if (node.localName === "ruby" && current.length > from) current.rubies.push({ from, to: current.length, reading: rubyReading(node) });
         if (!inline) cut();
       }
     }
@@ -82,7 +99,8 @@ function ranges(chars) {
 
 /**
  * `root` の中の文を、文書の順に返す。`pieces` は文がまたがるテキストノードごとの範囲で、そのまま Range にできる。
- * @returns {{ text: string, pieces: { node: Text, start: number, end: number }[] }[]}
+ * `rubies` は、文の中のルビ。
+ * @returns {{ text: string, pieces: { node: Text, start: number, end: number }[], rubies: { base: string, reading: string }[] }[]}
  */
 export function collect(root) {
   return blocks(root).flatMap((block) => ranges(block.map(({ char }) => char)).map(([from, to]) => {
@@ -92,6 +110,9 @@ export function collect(root) {
       if (last?.node === node) last.end = end;
       else pieces.push({ node, start, end });
     }
-    return { text: block.slice(from, to).map(({ char }) => char).join(""), pieces };
+    const written = (start, end) => block.slice(start, end).map(({ char }) => char).join("");
+    const rubies = block.rubies.filter((ruby) => from <= ruby.from && ruby.to <= to)
+      .map((ruby) => ({ base: written(ruby.from, ruby.to).trim(), reading: ruby.reading }));
+    return { text: written(from, to), pieces, rubies };
   }));
 }

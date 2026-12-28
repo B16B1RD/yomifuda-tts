@@ -2,12 +2,7 @@
 import { layer1 } from "chibi-runtime/tts";
 import { readingError, tidy } from "../web/readings.mjs";
 import { spokenForm } from "./reading.mjs";
-
-const JAPANESE = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]`;
-const SPACE_BETWEEN = new RegExp(`(?<=${JAPANESE})\\s+(?=${JAPANESE})`, "gu");
-
-/** 読み手に渡す文。HTML の改行から来た、日本語の文字どうしの間の空白は除く。 */
-const plain = (text) => text.normalize("NFKC").replace(SPACE_BETWEEN, "");
+import { plain, replaceWords } from "./words.mjs";
 
 /** 文末の印。最後の語より後ろの記号で決める（chibi-runtime の layer1 と同じ）。 */
 function markOf(text) {
@@ -24,10 +19,10 @@ function shorter(text) {
 }
 
 /** chibi-yomi の読み。文末の印は付かない。読めなければ null。 */
-function readYomi(yomi, text) {
-  const { tokens, long, too_long: tooLong } = JSON.parse(yomi.read(text));
+function readYomi(yomi, text, words) {
+  const { tokens, long, too_long: tooLong } = JSON.parse(words.length ? yomi.read_with_words(text, words) : yomi.read(text));
   if (!tooLong) return spokenForm(tokens, long);
-  const parts = shorter(text).map((part) => readYomi(yomi, part));
+  const parts = shorter(text).map((part) => readYomi(yomi, part, words));
   return !parts.length || parts.includes(null) ? null : parts.filter(Boolean).join("_");
 }
 
@@ -47,8 +42,9 @@ function readMecari(mecari, text) {
   }
 }
 
-/** 文の 2 つの読み。読むものが無ければ空、読めなければ null。 */
-export function read({ yomi, mecari }, text) {
+/** 文の 2 つの読み。`words` は語の読み [[語, 読み]]。読むものが無ければ空、読めなければ null。 */
+export function read({ yomi, mecari }, text, words = []) {
   const sentence = plain(text), mark = markOf(sentence);
-  return { "chibi-yomi": finished(readYomi(yomi, sentence), mark), mecari: finished(readMecari(mecari, sentence), mark) };
+  return { "chibi-yomi": finished(readYomi(yomi, sentence, words), mark),
+           mecari: finished(readMecari(mecari, replaceWords(sentence, words)), mark) };
 }

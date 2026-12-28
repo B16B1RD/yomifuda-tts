@@ -1,12 +1,12 @@
 // 読みの音を、モーラ（拍）の並びとして扱う。chibi-yomi の返事の書き換えと、2 つの読みの比べ方。
 
 // morasOf は chibi-runtime の exports に無い。版を固定しているので、ファイルを直接読む。
-const { morasOf } = await import(new URL("layer1.mjs", import.meta.resolve("chibi-runtime/tts")));
+export const { morasOf } = await import(new URL("layer1.mjs", import.meta.resolve("chibi-runtime/tts")));
 
 const SMALL = "ァィゥェォャュョヮ";
 const VOWELS = { a: "ア", i: "イ", u: "ウ", e: "エ", o: "オ" };
 const vowelOf = (phones) => phones?.findLast((phone) => phone in VOWELS);
-const oneMora = (kana, small) => kana.length === 1 && kana !== "ー" && SMALL.includes(small) && morasOf(kana + small).length === 1;
+export const oneMora = (kana, small) => kana.length === 1 && kana !== "ー" && SMALL.includes(small) && morasOf(kana + small).length === 1;
 // 前の母音を伸ばす音になりうる、オ段の後の ウ と、エ段の後の イ。
 const lengthens = (before, phones) => phones.length === 1 && ["ou", "ei"].includes(before + phones[0]);
 
@@ -70,6 +70,43 @@ const compared = (reading) => iu(normalized(morasOfReading(reading)));
 
 /** 2 つの読みの音が同じか。句・休み・文末・アクセントの違いは数えない。読めなかった（null）ものは、何とも同じでない。 */
 export const sameReading = (a, b) => a !== null && b !== null && sameMoras(compared(a), compared(b));
+
+/** `reading` の中に、`parts` の音がこの順にあるか。語の読みが、いまの読みに使われているかを見る。 */
+export function says(reading, parts) {
+  const all = morasOfReading(reading);
+  let at = 0;
+  return parts.every((part) => {
+    const wanted = compared(part), { length } = wanted;
+    // 前の文字の母音につられて長音とみなさないように、語の長さだけ切り出してから比べる（モノ/ウズ の ウズ）。
+    while (at + length <= all.length && !sameMoras(iu(normalized(all.slice(at, at + length))), wanted)) at += 1;
+    at += length;
+    return at <= all.length;
+  });
+}
+
+/**
+ * chibi-yomi の読みの イウ のうち、Mecari が ユー と読んだ所を ユー にする。chibi-tts はカナのとおりに話すので、イウ のままだと
+ * 「言う」が「イ・ウ」と聞こえる。2 つの読みは、`sameReading` で同じもの。
+ */
+export function withYu(reading, mecari) {
+  const a = normalized(morasOfReading(reading)).map(String), b = normalized(morasOfReading(mecari)).map(String);
+  const all = units(reading), said = (k) => a[k] === "i" && a[k + 1] === "u" && b[k] === "y,u";
+  return all.map(({ kana, marks, first }, k) => {
+    if (said(k)) kana = "ユ";
+    else if (k && said(k - 1)) kana = first ? "ウ" : "ー";      // 句の初めに ー は置けない
+    return kana + marks;
+  }).join("") + (/[。？！]$/.exec(reading)?.[0] ?? "");
+}
+
+/** ふつうの仮名づかいの読み（さんこくふう）を、長音を ー にした読みにする。語の読みは、カナのとおりに話されるため。 */
+export function withBars(kana) {
+  let before;
+  return units(kana).map(({ kana: written, phones }) => {
+    const long = lengthens(before, phones);
+    before = long ? undefined : vowelOf(phones);                // ケイイ は ケーイ
+    return long ? "ー" : written;
+  }).join("");
+}
 
 /** `reading` を、`other` と音の違う所とそうでない所に分ける。[{ text, differs }] */
 export function differences(reading, other) {

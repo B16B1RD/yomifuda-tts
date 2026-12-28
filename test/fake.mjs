@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { layer1 } from "chibi-runtime/tts";
 
-/** `known` は、文 -> [chibi-yomi の tokens, Mecari のひらがな]。渡された文を `seen` に残し、知らない文は失敗にする。 */
+/**
+ * `known` は、文 -> [chibi-yomi の tokens, Mecari のひらがな]。渡された文を `seen` に残し、知らない文は失敗にする。
+ * tokens の {心:ココロ'} は、語の読みを渡されればそれになり、渡されなければ ココロ' になる。
+ */
 export function fakeReaders(known) {
   const seen = [];
   const look = (text) => {
@@ -15,8 +18,11 @@ export function fakeReaders(known) {
     seen,
     yomi: {
       read(text) {
+        return this.read_with_words(text, []);
+      },
+      read_with_words(text, words) {
         seen.push(text);
-        const [tokens] = look(text);
+        const tokens = look(text)[0].replace(/\{(.+?):(.+?)\}/g, (_, word, usual) => new Map(words).get(word) ?? usual);
         const moras = tokens ? layer1(tokens).symbols.filter((s) => /^([aiueoN]|cl)$/.test(s)).length : 0;
         return JSON.stringify({ tokens, long: Array(moras).fill(true) });
       },

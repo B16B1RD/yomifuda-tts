@@ -21,8 +21,8 @@ const agreed = (text, reading) => ({ text, reading, by: "agreed" });
 const writer = (text, reading) => ({ text, reading, by: "writer" });
 
 /** check を偽の読み手で行い、読み手に渡った文と表示を返す。 */
-async function run(page) {
-  const readers = fakeReaders(KNOWN), lines = [];
+async function run(page, known = KNOWN) {
+  const readers = fakeReaders(known), lines = [];
   let loads = 0;
   await check(page, { load: async () => { loads += 1; return readers; }, print: (line) => lines.push(line) });
   return { seen: readers.seen, loads, output: lines.join("\n") };
@@ -41,13 +41,58 @@ test("check は、食い違う文だけを確認待ちにして、2 つの読み
 });
 
 test("1 文を変えると、読み手に渡るのはその 1 文だけで、ほかの行は残る", async (t) => {
-  const { page, write, entries } = await site(t, ARTICLE);
-  await run(page);
+  const { page, write, entries, save } = await site(t, ARTICLE);
+  await save(DECIDED);
   await write(ARTICLE.replace("今日は晴れ。", "明日は雨。"));
   const { seen, output } = await run(page);
   assert.deepEqual(seen, ["明日は雨。"]);
-  assert.deepEqual((await entries()).map(({ text, by }) => [text, by]), [["明日は雨。", "agreed"], ["人気のない道。", "pending"], ["終わり。", "agreed"]]);
-  assert.match(output, /変わらない 1、一致 1、確認待ち 1/);
+  assert.deepEqual((await entries()).map(({ text, by }) => [text, by]), [["明日は雨。", "agreed"], ["人気のない道。", "writer"], ["終わり。", "agreed"]]);
+  assert.match(output, /変わらない 2、一致 1、確認待ち 0/);
+});
+
+test("確認待ちの文は、check のたびに読み直す", async (t) => {
+  const { page, entries } = await site(t, ARTICLE);
+  await run(page);
+  const before = await entries();
+  assert.deepEqual((await run(page)).seen, ["人気のない道。"]);
+  assert.deepEqual(await entries(), before);
+});
+
+const HEART = {
+  "心になる。": ["{心:ココロ'}ニ/ナ'ル", "こころ'に/な'る"], "シンになる。": ["", "し'んに/な'る"],
+  "心がない。": ["{心:ココロ'}ガ/ナ'イ", "しん'が/な'い"], "シンがない。": ["", "し'んが/な'い"],
+  "心と体。": ["{心:ココロ'}ト/カラダ", "こころ'と/からだ"], "シンと体。": ["", "し'んと/からだ"], "終わり。": ["オワリ", "おわり"],
+};
+const words = (dir, ...rows) => writeFile(join(dir, "yomifuda.words.tsv"), ["chibi-yomi-words 3", ...rows, ""].join("\n"));
+
+test("語の読みを足すと、確認待ちの文と、違う読みで一致していた文だけを、その読みで読み直す", async (t) => {
+  const { dir, page, entries, save } = await site(t, "<p>心になる。心がない。心と体。終わり。</p>");
+  await run(page, HEART);
+  assert.deepEqual((await entries()).map(({ by }) => by), ["agreed", "pending", "agreed", "agreed"]);
+  await save((await entries()).with(2, writer("心と体。", "ココロ'ト/カラダ。")));
+  await words(dir, "心\tシ'ン");
+  const { seen, output } = await run(page, HEART);
+  assert.deepEqual(seen, ["心になる。", "心がない。"]);
+  assert.deepEqual(await entries(), [agreed("心になる。", "シ'ンニ/ナ'ル。"), agreed("心がない。", "シ'ンガ/ナ'イ。"),
+                                     writer("心と体。", "ココロ'ト/カラダ。"), agreed("終わり。", "オワリ。")]);
+  assert.match(output, /変わらない 2、一致 2、確認待ち 0/);
+  // 語の読みがもう使われているので、次はモデルを読み込まない。
+  assert.equal((await run(page, HEART)).loads, 0);
+});
+
+test("カナのルビは、その文だけで、語の読みのファイルより先に使う", async (t) => {
+  const { dir, page, entries } = await site(t, `<p><ruby>心<rp>（</rp><rt>しん</rt><rp>）</rp></ruby>になる。心がない。<ruby>心<rt>heart</rt></ruby>と体。</p>`);
+  const known = { ...HEART, "ハートになる。": ["", "は'ーとに/な'る"], "ハートがない。": ["", "は'ーとが/な'い"], "ハートと体。": ["", "は'ーとと/からだ"] };
+  await words(dir, "心\tハ'ート");
+  await run(page, known);
+  assert.deepEqual((await entries()).map(({ reading }) => reading), ["シンニ/ナ'ル。", "ハ'ートガ/ナ'イ。", "ハ'ートト/カラダ。"]);
+  assert.equal((await run(page, known)).loads, 0);
+});
+
+test("言う を Mecari が ユー と読めば、一致とし、ユー の読みにする", async (t) => {
+  const { page, entries } = await site(t, "<p>そう言う。</p>");
+  await run(page, { "そう言う。": ["ソ'ウ/イウ'", "そ'ー/ゆー"] });
+  assert.deepEqual(await entries(), [agreed("そう言う。", "ソ'ー/ユー'。")]);
 });
 
 test("新しい文が無ければモデルを読み込まず、消えた文の行は落とし、書き手の読みは残す", async (t) => {
@@ -130,13 +175,13 @@ const ask = (url, { method = "GET", headers = {}, body } = {}) => new Promise((r
 });
 const JSON_TYPE = { "Content-Type": "application/json" };
 
-async function reviewing(t) {
-  const place = await site(t, ARTICLE);
-  await run(place.page);
-  const { url, close } = await review(place.page, { print() {}, voice: await voiceIn(place.dir) });
+async function reviewing(t, article = ARTICLE, known = KNOWN) {
+  const place = await site(t, article);
+  await run(place.page, known);
+  const { url, close } = await review(place.page, { print() {}, voice: await voiceIn(place.dir), load: async () => fakeReaders(known) });
   t.after(close);
-  const decide = (body, headers = JSON_TYPE) => ask(`${url}api/decide`, { method: "POST", headers, body: JSON.stringify(body) });
-  return { ...place, url, decide };
+  const post = (path) => (body, headers = JSON_TYPE) => ask(`${url}api/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+  return { ...place, url, decide: post("decide"), word: post("word") };
 }
 
 test("review は、決めた読みをその文の行だけに書く", async (t) => {
@@ -149,19 +194,37 @@ test("review は、決めた読みをその文の行だけに書く", async (t) 
   assert.deepEqual(await entries(), [before[0], writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), before[2]]);
 });
 
+test("review は、語の読みを書き足して読み直し、新しい状態を返す。使えない読みでは何も書かない", async (t) => {
+  const { dir, word, entries } = await reviewing(t, "<p>心になる。心がない。</p>", HEART);
+  const file = () => readFile(join(dir, "yomifuda.words.tsv"), "utf8");
+  const wrong = await word({ word: "心", reading: "シ'ン'" });
+  assert.equal(wrong.status, 422);
+  assert.match(JSON.parse(wrong.text).error, /「シ'ン'」は使えません/);
+  await assert.rejects(file(), /ENOENT/);
+  await words(dir, "道\tミチ", "心\tココロ'");
+  const answer = await word({ word: "心", reading: "し'ん" });
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(JSON.parse(answer.text).sentences.map(({ by, reading }) => [by, reading]), [["agreed", "シ'ンニ/ナ'ル。"], ["agreed", "シ'ンガ/ナ'イ。"]]);
+  assert.deepEqual((await entries()).map(({ by }) => by), ["agreed", "agreed"]);
+  assert.equal(await file(), "chibi-yomi-words 3\n道\tミチ\n心\tシ'ン\n");
+});
+
 test("review は、別の Host と、JSON でない POST を断り、何も書かない", async (t) => {
-  const { url, decide, entries } = await reviewing(t);
+  const { dir, url, decide, word, entries } = await reviewing(t);
   const before = await entries(), body = { text: "人気のない道。", nth: 0, reading: "ヒトケ。" };
   const { port } = new URL(url);
   for (const host of ["example.com", `example.com:${port}`, `127.0.0.1:${Number(port) + 1}`, "localhost"]) {
     assert.equal((await ask(`${url}api/state`, { headers: { Host: host } })).status, 403, host);
     assert.equal((await decide(body, { ...JSON_TYPE, Host: host })).status, 403, host);
+    assert.equal((await word({ word: "道", reading: "ミチ" }, { ...JSON_TYPE, Host: host })).status, 403, host);
   }
   for (const type of ["text/plain", "application/x-www-form-urlencoded", "text/plain; application/json"]) {
     assert.equal((await decide(body, { "Content-Type": type })).status, 415, type);
+    assert.equal((await word({ word: "道", reading: "ミチ" }, { "Content-Type": type })).status, 415, type);
   }
   assert.equal((await decide(body, {})).status, 415);
   assert.deepEqual(await entries(), before);
+  assert.ok(!existsSync(join(dir, "yomifuda.words.tsv")));
   assert.equal((await ask(url, { headers: { Host: `localhost:${port}` } })).status, 200);
 });
 
@@ -251,11 +314,19 @@ test("使い方の誤りは、理由を標準エラーに出して 2 で終わ�
   await write(ARTICLE);
   await save([{ text: "x" }]);
   await fails(/読みのファイルを使えません/, "check", page);
+  await save(DECIDED);
+  await words(dir, "道\tミチ", "人気\tヒトケ'", "東京\tトウ'キ'ョウ");
+  await fails(/yomifuda\.words\.tsv の 4 行目を使えません。読み「トウ'キ'ョウ」/, "check", page);
+  await words(dir, "道 ミチ");
+  await fails(/の 2 行目を使えません。語、タブ、読み/, "check", page);
+  await writeFile(join(dir, "yomifuda.words.tsv"), "道\tミチ\n");
+  await fails(/の 1 行目を使えません。最初の行は「chibi-yomi-words 3」/, "check", page);
 });
 
 test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちでは 1 で終わる", async (t) => {
   const { dir, page, save } = await site(t, ARTICLE);
   await save(DECIDED);
+  await words(dir, "人気\tヒトケ'", "晴れ\tハレ'");
   const checked = await cli("check", page);
   assert.equal(checked.code, 0, checked.stderr);
   assert.match(checked.stdout, /全 3 文、変わらない 3、一致 0、確認待ち 0/);

@@ -26,8 +26,9 @@ const STYLE = `
 const LABELS = { idle: "読み上げる", loading: "準備中", playing: "一時停止", paused: "続きを読み上げる", ended: "もう一度読み上げる", failed: "もう一度試す" };
 
 class YomifudaPlayer extends HTMLElement {
+  static observedAttributes = ["voice"];
   #state = "idle";
-  // いまの読み上げ。止めたり失敗したりすると差し替わり、前の読み上げの続きは何もしない。
+  // いまの読み上げ。止めたり失敗したり声を変えたりすると差し替わり、前の読み上げの続きは何もしない。
   #run = null;
   #button; #status; #progress; #skipped;
 
@@ -45,6 +46,13 @@ class YomifudaPlayer extends HTMLElement {
   disconnectedCallback() {
     this.#stop();
     this.#show("idle");
+  }
+
+  /** 読んでいる途中で声が変わったら、いまの文の頭から読み直す。読み始める前なら、始めるときに新しい声が使われる。 */
+  attributeChangedCallback(_, before, after) {
+    if (before === after || !this.#run?.queue) return;
+    this.#run.out.disconnect();
+    this.#read({ ...this.#run });
   }
 
   #show(state, status = "") {
@@ -81,24 +89,22 @@ class YomifudaPlayer extends HTMLElement {
     CSS.highlights?.delete(HIGHLIGHT);
   }
 
-  async #start() {
-    // 音を鳴らす許しは、押されたその場で作った AudioContext にだけ出る。
-    const run = { context: new AudioContext(), voice: null };
-    this.#run = run;
+  #start() {
     this.#show("loading", "読みを読み込んでいます");
     this.#skipped.textContent = "";
+    // 音を鳴らす許しは、押されたその場で作った AudioContext にだけ出る。
+    this.#read({ context: new AudioContext(), voice: null });
+  }
+
+  /** いまの読み上げを `run` に差し替え、最後まで読む。 */
+  async #read(run) {
+    this.#run = run;
     try {
-      const queue = await this.#sentences();
+      if (!run.queue) await this.#prepare(run);
       if (run !== this.#run) return;
-      this.#status.textContent = "声を読み込んでいます";
-      run.voice = new Voice((fraction) => { this.#progress.textContent = `${Math.round(fraction * 100)}%`; });
-      const { voices } = await run.voice.load();
-      if (run !== this.#run) return;
-      const voice = this.getAttribute("voice") ?? voices[0];
-      if (!voices.includes(voice)) throw new Error(`voice="${voice}" という声はありません（${voices.join("、")}）`);
-      const speed = Number(this.getAttribute("speed") ?? 1);
-      if (!(speed > 0 && speed < Infinity)) throw new Error(`speed="${this.getAttribute("speed")}" は使えません。1 が普通の速さです`);
-      await this.#play(run, queue, { voice, speed });
+      const voice = this.getAttribute("voice") ?? run.voices[0];
+      if (!run.voices.includes(voice)) throw new Error(`voice="${voice}" という声はありません（${run.voices.join("、")}）`);
+      await this.#play(run, { voice, speed: run.speed });
       if (run !== this.#run) return;
       this.#stop();
       this.#show("ended", "読み終わりました");
@@ -109,6 +115,18 @@ class YomifudaPlayer extends HTMLElement {
       this.#show("failed", `読み上げられませんでした。${error.message}`);
       console.error("yomifuda-tts:", error);
     }
+  }
+
+  /** 読む文と声のモデルをそろえる。`at` は次に読み始める文、`marked` は色を付けて知らせた文の番号。 */
+  async #prepare(run) {
+    const queue = await this.#sentences();
+    if (run !== this.#run) return;
+    this.#status.textContent = "声を読み込んでいます";
+    run.voice = new Voice((fraction) => { this.#progress.textContent = `${Math.round(fraction * 100)}%`; });
+    const { voices } = await run.voice.load();
+    const speed = Number(this.getAttribute("speed") ?? 1);
+    if (!(speed > 0 && speed < Infinity)) throw new Error(`speed="${this.getAttribute("speed")}" は使えません。1 が普通の速さです`);
+    Object.assign(run, { queue, voices, speed, at: 0, marked: -1 });
   }
 
   /** 読む文 { index, text, pieces, reading }。確かめられていない文は推測で読まずに除き、その数を示す。 */
@@ -132,9 +150,12 @@ class YomifudaPlayer extends HTMLElement {
     return queue;
   }
 
-  async #play(run, queue, options) {
-    const { context, voice } = run;
-    const sounds = [];
+  async #play(run, options) {
+    const { context, voice, queue } = run;
+    // 声を変えたときに、鳴っている音も予約した音も、ここを外すだけで止まる。
+    const out = run.out = new GainNode(context);
+    out.connect(context.destination);
+    const sounds = Array(run.at);
     // 読んでいる文の 2 つ先まで作っておく。失敗は、その文の番が来たときに受け取る。
     const make = (until) => {
       while (sounds.length < Math.min(until, queue.length)) {
@@ -144,32 +165,41 @@ class YomifudaPlayer extends HTMLElement {
       }
     };
     let end = 0, before = null;
-    for (const [i, sentence] of queue.entries()) {
+    for (let i = run.at; i < queue.length; i++) {
       make(i + 2);
       const source = new AudioBufferSourceNode(context, { buffer: bufferOf(context, await sounds[i]) });
       if (run !== this.#run) return;
       sounds[i] = null;
-      source.connect(context.destination);
+      source.connect(out);
       const start = Math.max(end, context.currentTime + 0.02);
       source.start(start);
       end = start + source.buffer.duration;
-      const finished = new Promise((resolve) => { source.onended = resolve; });
+      const finished = new Promise((resolve) => {
+        source.onended = () => {
+          run.at = i + 1;
+          resolve();
+        };
+      });
       await before;
       if (run !== this.#run) return;
-      if (i === 0) {
+      before = finished;
+      // 声を変えて読み直す文は、もう知らせてある。
+      if (run.marked === i) continue;
+      run.marked = i;
+      if (this.#state === "loading") {
         this.#show("playing");
         this.#tell("playing");
       }
+      const { index, text, pieces } = queue[i];
       this.#progress.textContent = `${i + 1} / ${queue.length} 文`;
-      this.#mark(sentence);
-      this.#tell("sentence", { index: sentence.index, text: sentence.text });
-      before = finished;
+      this.#mark(pieces);
+      this.#tell("sentence", { index, text });
     }
     await before;
   }
 
   /** 読んでいる文に色を付け、画面の外なら見える所へ送る。 */
-  #mark({ pieces }) {
+  #mark(pieces) {
     const ranges = pieces.map(({ node, start, end }) => {
       const range = new Range();
       range.setStart(node, start);

@@ -178,6 +178,166 @@ test("voice と speed は声に届き、省くと、初めの声と普通の速�
   assert.deepEqual(await heard({}), [0.4, 0.1]);
 });
 
+// 鳴った音から、声と文が分かる声。どの文も 0.6 秒。作るのに少し時間をかけ、作っている途中の切り替えも起こす。
+const TELLING_RUNTIME = `
+export { layer1 } from "./layer1.mjs";
+export const limitPeak = () => {};
+export const load = async () => ({
+  voices: ["yamato", "mio"], maxTokens: 512, sampleRate: 24000, utterances: (reading) => [reading],
+  synthesize(reading, { voice }) {
+    for (const from = performance.now(); performance.now() - from < 40;);
+    return new Float32Array(24000 * 0.6).fill((voice === "mio" ? 0.5 : 0) + 0.1 * ["ニ", "キ", "ヒ", "オ"].indexOf(reading[0]) + 0.1);
+  },
+});`;
+
+/** 実際にスピーカーへ出た音を残す。予約しただけの音や、途中で外した音は入らない。 */
+const hear = (page) => page.evaluate(() => {
+  globalThis.levels = [];
+  const { connect } = AudioNode.prototype;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
+    // 同じ context の音は、1 つの耳でまとめて聴く。
+    if (globalThis.ear?.context === this.context) return connect.call(this, ear, ...rest);
+    globalThis.ear = this.context.createScriptProcessor(512, 1, 1);
+    ear.onaudioprocess = ({ inputBuffer, outputBuffer }) => {
+      const samples = inputBuffer.getChannelData(0);
+      outputBuffer.copyToChannel(samples, 0);
+      // 音の境目を含む分は、どの音か決められないので数えない。
+      const level = samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null;
+      levels.push({ level, seconds: inputBuffer.duration });
+    };
+    connect.call(ear, to);
+    return connect.call(this, ear, ...rest);
+  };
+});
+/** 聞こえた順の [声, 何番目の文, 終わりまで鳴ったか]。 */
+async function heard(page) {
+  const runs = [];
+  let before = 0;
+  for (const { level, seconds } of await page.evaluate(() => globalThis.levels)) {
+    if (level && level === before) runs.at(-1).seconds += seconds;
+    else if (level) runs.push({ level, seconds });
+    before = level;
+  }
+  return runs.map(({ level, seconds }) => [level > 5 ? "mio" : "yamato", (level - 1) % 5, seconds > 0.5]);
+}
+const setVoice = (page, voice) => page.locator("yomifuda-player").evaluate((player, value) => player.setAttribute("voice", value), voice);
+const whole = (voice, from = 0) => [0, 1, 2, 3].slice(from).map((sentence) => [voice, sentence, true]);
+const TOLD = ["0 人気の道", "1 今日は晴れ。", "2 東へ 行く。", "4 終わり。"];
+async function telling(t) {
+  const { url, requests } = await serve(t, { worker: null, runtime: TELLING_RUNTIME });
+  const page = await open(t, url);
+  await hear(page);
+  return { page, requests };
+}
+
+test("読み上げの途中で声を変えると、いまの文の頭から新しい声で読み、前の声はもう鳴らない", async (t) => {
+  const { page, requests } = await telling(t);
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.waitForTimeout(150);
+  await setVoice(page, "yamato");
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("yamato", 1)]);
+  assert.deepEqual(await events(page), ["playing", ...TOLD, "ended"]);
+  // 声のモデルを動かす worker は、1 つを使い続ける。
+  assert.equal(requests.filter((path) => path.endsWith("/worker.mjs")).length, 1);
+});
+
+test("一時停止中に声を変えても止まったままで、続きは、いまの文の頭から新しい声で読む", async (t) => {
+  const { page } = await telling(t);
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.waitForTimeout(150);
+  await page.getByRole("button").click();
+  await until(page, "paused");
+  await setVoice(page, "yamato");
+  await page.waitForTimeout(900);
+  assert.equal(await page.getByRole("button").textContent(), "続きを読み上げる");
+  assert.deepEqual(await events(page), ["playing", TOLD[0], TOLD[1], "paused"]);
+  assert.ok((await heard(page)).every(([voice]) => voice === "mio"));
+  await page.getByRole("button").click();
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("yamato", 1)]);
+});
+
+test("止まっているときと準備中に声を変えると、次に読み始めるときの声になる。押すまでは何も取りに行かない", async (t) => {
+  const { page, requests } = await telling(t);
+  await page.waitForLoadState("networkidle");
+  const opened = requests.length;
+  await setVoice(page, "yamato");
+  await page.waitForTimeout(300);
+  assert.equal(requests.length, opened);
+  assert.equal(await page.getByRole("button").textContent(), "読み上げる");
+  // 準備中に 2 度変える。押した直後と、初めの文の声を作っている間。
+  await page.evaluate(() => {
+    const player = document.querySelector("yomifuda-player"), button = player.shadowRoot.querySelector("button"), { postMessage } = Worker.prototype;
+    globalThis.changed = [];
+    const change = (voice) => { changed.push(button.textContent); player.setAttribute("voice", voice); };
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === "say") {
+        setTimeout(change, 10, "yamato");
+        Worker.prototype.postMessage = postMessage;
+      }
+      return postMessage.call(this, message, ...rest);
+    };
+    button.click();
+    change("mio");
+  });
+  await until(page, "ended");
+  assert.deepEqual(await page.evaluate(() => changed), ["準備中", "準備中"]);
+  assert.deepEqual(await heard(page), whole("yamato"));
+  assert.deepEqual(await events(page), ["playing", ...TOLD, "ended"]);
+
+  await page.evaluate(() => { levels.length = 0; events.length = 0; });
+  const read = requests.length;
+  await setVoice(page, "mio");
+  await page.waitForTimeout(300);
+  assert.equal(requests.length, read);
+  assert.equal(await page.getByRole("button").textContent(), "もう一度読み上げる");
+  await page.getByRole("button").click();
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), whole("mio"));
+});
+
+test("続けて何度声を変えても、最後の声だけで、どの文も 1 度ずつ終わりまで読む", async (t) => {
+  const { page } = await telling(t);
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.evaluate(async () => {
+    const player = document.querySelector("yomifuda-player");
+    for (const wait of [0, 0, 30, 0, 70, 10, 0, 50, 0]) {
+      player.setAttribute("voice", player.getAttribute("voice") === "mio" ? "yamato" : "mio");
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+    }
+    levels.length = 0;
+  });
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), whole("yamato", 1));
+  assert.deepEqual(await events(page), ["playing", ...TOLD, "ended"]);
+});
+
+test("同じ声を入れ直しても、読み直さない。無い声にすると、理由を出して止まる", async (t) => {
+  const { page } = await telling(t);
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.waitForTimeout(150);
+  await setVoice(page, "mio");
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), whole("mio"));
+
+  await page.evaluate(() => { events.length = 0; });
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await setVoice(page, "hanako");
+  await page.getByRole("button", { name: "もう一度試す" }).waitFor();
+  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*hanako.*yamato、mio/);
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { levels.length = 0; });
+  await page.waitForTimeout(700);
+  assert.deepEqual(await heard(page), []);
+});
+
 test("声が壊れていれば理由を出して、もう一度試せる。そこまでに、読み手のモデルを取りに行かない", async (t) => {
   const { url, requests } = await serve(t, { worker: null });
   const page = await open(t, url);

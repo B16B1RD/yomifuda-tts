@@ -161,6 +161,31 @@ test("ブラウザでも Node でも、同じ文に切れる", async (t) => {
   assert.deepEqual(inBrowser, ROWS.map(({ text }) => text));
 });
 
+test("文は切れ目なく続けて鳴り、鳴り始めるときに知らせる", async (t) => {
+  const { url } = await serve(t);
+  const page = await open(t, url);
+  await page.evaluate(() => {
+    globalThis.starts = [];
+    globalThis.told = [];
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (when) {
+      starts.push(when);
+      globalThis.audio = this.context;
+      return start.call(this, when);
+    };
+    document.querySelector("yomifuda-player").addEventListener("sentence", () => told.push(audio.currentTime));
+  });
+  await page.getByRole("button").click();
+  await until(page, "ended");
+  const { starts, told } = await page.evaluate(() => ({ starts, told }));
+  assert.equal(starts.length, 4);
+  // 偽の worker の音は、どれも 0.4 秒。
+  for (let i = 1; i < 4; i++) {
+    assert.ok(Math.abs(starts[i] - starts[i - 1] - 0.4) < 0.001, `${starts}`);
+    assert.ok(told[i] >= starts[i] - 0.05 && told[i] < starts[i] + 0.3, `${starts} / ${told}`);
+  }
+});
+
 async function reviewed(t) {
   const place = await site(t, "<p>前の文。人気のない道。</p><p>市場へ行く。後の文。</p>");
   const known = { "前の文。": ["マ'エノ/ブ'ン", "まえのぶん"], "人気のない道。": ["ニンキノ/ナ'イ/ミチ", "ひとけのないみち"],

@@ -1,5 +1,5 @@
 // 読み手の答えを正解と比べる。正解の読み方と比べ方は、chibi-yomi の evalsets.py と evaluate.py に合わせる。
-import { iu, morasOfReading, normalized, sameMoras } from "../src/reading.mjs";
+import { align, iu, morasOf, morasOfReading, normalized, sameMoras } from "../src/reading.mjs";
 
 const MORA_END = new Set(["a", "i", "u", "e", "o", "N", "cl"]);
 
@@ -46,19 +46,50 @@ export function itaRows(file) {
   });
 }
 
-/** 比べ方。evaluate.py は、イウ と ユウ を ITA でだけ同じとみなす。strict は長音もそろえない。 */
-export const RULES = { jsut: normalized, ita: (moras) => iu(normalized(moras)), strict: (moras) => moras };
+// 音素 -> カナ。同じ音のカナがいくつもあれば、ふつうの方（ジ、ズ、オ）にする。
+const KANA = new Map();
+const letters = Array.from({ length: 0x30fa - 0x30a1 + 1 }, (_, i) => String.fromCharCode(0x30a1 + i));
+const large = letters.filter((c) => !"ァィゥェォャュョヮヂヅヰヱヲ".includes(c));
+for (const kana of [...large, ...large.flatMap((c) => Array.from("ャュョァィゥェォ", (small) => c + small))]) {
+  let moras;
+  try {
+    moras = morasOf(kana);
+  } catch {
+    continue;                          // ヵ のように、読まないカナ
+  }
+  if (moras.length === 1 && !KANA.has(moras[0].join())) KANA.set(moras[0].join(), kana);
+}
+
+/** 2 つのモーラの並びの、`rule` で比べて違う所だけ（ニンキ→ヒトケ）。片方に無い所は、直前のモーラを付けて示す。 */
+export function shortDiff(a, b, rule) {
+  const pairs = [...align(rule(a).map(String), rule(b).map(String)), [a.length, b.length]];
+  const kana = (moras) => moras.map((mora) => KANA.get(mora.join())).join("");
+  const out = [];
+  let i = 0, j = 0;
+  for (const [nextA, nextB] of pairs) {
+    if (nextA > i || nextB > j) {
+      const back = (nextA === i || nextB === j) && i && j ? 1 : 0;
+      out.push(`${kana(a.slice(i - back, nextA)) || "（なし）"}→${kana(b.slice(j - back, nextB)) || "（なし）"}`);
+    }
+    [i, j] = [nextA + 1, nextB + 1];
+  }
+  return out.join("、");
+}
 
 /**
- * `answers` は `rows` と同じ順の { "chibi-yomi", mecari }（読めなければ null）。`right` は正解との比べ方、`agree` は 2 つの
- * 読みの比べ方。食い違った文（pending）が、書き手が見る文になる。
+ * 比べ方。どれも、正解と比べるときにも、2 つの読みを比べるときにも使う。片方でだけ イウ と ユウ を同じとみなすと、食い違いに
+ * ならない「言う」が見逃しに数えられてしまう。iu は両方を同じとみなす（ITA の evaluate.py の比べ方）、apart は別とみなす（JSUT の
+ * evaluate.py の比べ方）、strict は長音もそろえない。
  */
-export function score(rows, answers, { right, agree }) {
-  const same = (rule, a, b) => a !== null && b !== null && sameMoras(rule(a), rule(b));
+export const RULES = { iu: (moras) => iu(normalized(moras)), apart: normalized, strict: (moras) => moras };
+
+/** `answers` は `rows` と同じ順の { "chibi-yomi", mecari }（読めなければ null）。食い違った文（pending）が、書き手が見る文になる。 */
+export function score(rows, answers, rule) {
+  const same = (a, b) => a !== null && b !== null && sameMoras(rule(a), rule(b));
   const moras = (reading) => (reading === null ? null : morasOfReading(reading));
   const judged = rows.map((row, i) => {
     const yomi = moras(answers[i]["chibi-yomi"]), mecari = moras(answers[i].mecari);
-    return { ...row, ...answers[i], wrong: !same(right, yomi, row.moras), mecariWrong: !same(right, mecari, row.moras), pending: !same(agree, yomi, mecari) };
+    return { ...row, ...answers[i], yomi, wrong: !same(yomi, row.moras), mecariWrong: !same(mecari, row.moras), pending: !same(yomi, mecari) };
   });
   const count = (test) => judged.filter(test).length;
   return {
@@ -66,8 +97,13 @@ export function score(rows, answers, { right, agree }) {
     wrong: count(({ wrong }) => wrong),
     found: count(({ wrong, pending }) => wrong && pending),
     pending: count(({ pending }) => pending),
+    // 食い違った文で、正しかったのはどちらか。
+    onlyMecari: count(({ pending, wrong, mecariWrong }) => pending && wrong && !mecariWrong),
+    onlyYomi: count(({ pending, wrong }) => pending && !wrong),
+    neither: count(({ pending, wrong, mecariWrong }) => pending && wrong && mecariWrong),
     mecariWrong: count(({ mecariWrong }) => mecariWrong),
     missed: judged.filter(({ wrong, pending }) => wrong && !pending)
-      .map(({ id, text, answer, "chibi-yomi": yomi, mecari }) => ({ id, text, answer, "chibi-yomi": yomi, mecari })),
+      .map(({ id, text, answer, "chibi-yomi": yomi, mecari, yomi: said, moras: right }) => (
+        { id, text, answer, "chibi-yomi": yomi, mecari, difference: shortDiff(said, right, rule) })),
   };
 }

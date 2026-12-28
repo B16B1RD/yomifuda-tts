@@ -108,10 +108,9 @@ export function withBars(kana) {
   }).join("");
 }
 
-/** `reading` を、`other` と音の違う所とそうでない所に分ける。[{ text, differs }] */
-export function differences(reading, other) {
-  const a = compared(reading).map(String), b = compared(other).map(String);
-  // a の i 番目、b の j 番目から後ろで、そろえられるモーラの最大の数。
+/** 2 つの並びで、できるだけ多くの値をそろえたときの、同じ値の番号の組 [[a の番号, b の番号]]。 */
+export function align(a, b) {
+  // a の i 番目、b の j 番目から後ろで、そろえられる値の最大の数。
   const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -119,12 +118,20 @@ export function differences(reading, other) {
     }
   }
   const out = [];
-  let j = 0;
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) out.push([i++, j++]);
+    else if (common[i][j + 1] >= common[i + 1][j]) j += 1;
+    else i += 1;
+  }
+  return out;
+}
+
+/** `reading` を、`other` と音の違う所とそうでない所に分ける。[{ text, differs }] */
+export function differences(reading, other) {
+  const same = new Set(align(compared(reading).map(String), compared(other).map(String)).map(([i]) => i));
+  const out = [];
   units(reading).forEach(({ kana, marks }, i) => {
-    while (j < b.length && a[i] !== b[j] && common[i][j + 1] >= common[i + 1][j]) j += 1;
-    const differs = a[i] !== b[j];
-    if (!differs) j += 1;
-    const last = out[out.length - 1];
+    const differs = !same.has(i), last = out[out.length - 1];
     if (last?.differs === differs) last.text += kana + marks;
     else out.push({ text: kana + marks, differs });
   });

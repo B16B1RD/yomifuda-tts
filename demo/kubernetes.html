@@ -10,8 +10,9 @@
 </head>
 <body>
 <div class="listen">
-<yomifuda-player for="article" readings="kubernetes.yomi.json" voice="mio"></yomifuda-player>
-<label>声 <select id="voice"><option>mio</option><option>yamato</option></select></label>
+<yomifuda-player for="article" readings="kubernetes.yomi.json" voice="mio" pitch="1"></yomifuda-player>
+<label>声 <select name="voice"><option>mio</option><option>yamato</option></select></label>
+<label>高さ <select name="pitch"><option value="1.2">高い</option><option value="1.1">少し高い</option><option value="1" selected>そのまま</option><option value="0.9">少し低い</option><option value="0.8">低い</option><option value="0.7">かなり低い</option></select></label>
 </div>
 <article id="article">
 <h1>よくあるKubernetesの7つの落とし穴(そして私がそれらを回避する方法をいかに学んだか)</h1>

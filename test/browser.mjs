@@ -385,17 +385,28 @@ test("同じ声と高さを入れ直しても、読み直さない。無い声�
   assert.deepEqual(await heard(page), []);
 });
 
-test("デモの記事では、声の欄で声を選べ、欄はスクロールしても残り、狭い画面でもはみ出さない", async (t) => {
+/** 偽の声で組み立てたデモの公開物を配り、その URL を返す。 */
+async function demo(t) {
   const dir = await temporary(t), out = join(dir, "site"), model = join(dir, "voice.gguf");
   await writeFile(model, "偽の声");
   await build(out, { voice: async () => model });
   await writeFile(join(out, "yomifuda/chibi-runtime/js/tts.mjs"), FAKE_RUNTIME);
   const { url, close } = await serveFiles(out + sep);
   t.after(close);
+  return url;
+}
+
+test("デモの記事では、声と高さを欄で選べ、欄はスクロールしても残り、狭い画面でもはみ出さない", async (t) => {
+  const url = await demo(t);
   for (const name of ARTICLES) {
     const page = await open(t, `${url}${name}.html`, { viewport: { width: 360, height: 640 } });
     const player = page.locator("yomifuda-player"), select = page.getByRole("combobox", { name: "声", exact: true }), button = page.getByRole("button");
     assert.deepEqual(await select.locator("option").allTextContents(), ["mio", "yamato"]);
+    const height = page.getByRole("combobox", { name: "高さ", exact: true });
+    assert.deepEqual(await height.locator("option").evaluateAll((all) => all.map(({ text, value }) => [text, value])),
+                     [["高い", "1.2"], ["少し高い", "1.1"], ["そのまま", "1"], ["少し低い", "0.9"], ["低い", "0.8"], ["かなり低い", "0.7"]]);
+    assert.equal(await height.inputValue(), "1");
+    assert.equal(await player.getAttribute("pitch"), "1");
     assert.equal(await select.inputValue(), "mio");
     assert.equal(await player.getAttribute("voice"), "mio");
     // キーボードだけで、ボタンの次の欄へ進んで選ぶ。
@@ -406,23 +417,63 @@ test("デモの記事では、声の欄で声を選べ、欄はスクロール�
     await page.keyboard.press("y");
     assert.equal(await select.inputValue(), "yamato");
     assert.equal(await player.getAttribute("voice"), "yamato");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await player.getAttribute("pitch"), "0.9");
     await button.click();
     await until(page, "paused");
 
     await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} が横にはみ出す`);
-    const [left, right] = [await button.boundingBox(), await select.boundingBox()];
-    for (const box of [left, right]) assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 200, `${name} ${JSON.stringify(box)}`);
-    assert.ok(left.x + left.width <= right.x, `${name} のボタンと欄が重なる`);
+    const boxes = [await button.boundingBox(), await select.boundingBox(), await height.boundingBox()];
+    for (const box of boxes) assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 200, `${name} ${JSON.stringify(box)}`);
+    const apart = (a, b) => a.x + a.width <= b.x || a.y + a.height <= b.y;
+    assert.ok(apart(boxes[0], boxes[1]) && apart(boxes[0], boxes[2]) && apart(boxes[1], boxes[2]), `${name} のボタンと欄が重なる`);
 
     // 欄の値をブラウザが戻しても戻さなくても、欄と声はそろっている。
-    const agree = async () => assert.equal(await player.getAttribute("voice"), await select.inputValue(), name);
+    const agree = async () => assert.deepEqual([await player.getAttribute("voice"), await player.getAttribute("pitch")], [await select.inputValue(), await height.inputValue()], name);
     await page.reload();
     await agree();
     await select.selectOption("yamato");
+    await height.selectOption("低い");
     await page.goto(`${url}index.html`);
     await page.goBack();
     await agree();
+  }
+});
+
+// 画面の幅、高さ、ブラウザの文字の大きさ、そのとき上に残すか。
+const SCREENS = [[360, 640, 100, true], [320, 640, 100, true], [390, 844, 100, true], [844, 390, 100, true], [1280, 800, 100, true], [1280, 800, 200, true],
+  [360, 640, 150, false], [360, 640, 200, false], [180, 320, 100, false], [240, 427, 100, false], [640, 360, 100, false]];
+
+test("デモの記事の操作の帯は、文字を大きくしても狭い画面でも、はみ出さず、ボタンをつぶさず、画面の 3 分の 1 より多くは覆わない", async (t) => {
+  const url = await demo(t);
+  const playing = await open(t, `${url}kubernetes.html`), failed = await open(t, `${url}kubernetes.html`);
+  await playing.getByRole("button").click();
+  await until(playing, "playing");
+  await playing.getByRole("button").click();
+  await until(playing, "paused");
+  await failed.route("**/worker.mjs", (route) => route.abort());
+  await failed.getByRole("button").click();
+  await failed.getByRole("button", { name: "もう一度試す" }).waitFor();
+  for (const page of [playing, failed]) {
+    const settings = await page.context().newCDPSession(page);
+    for (const [width, height, percent, stays] of SCREENS) {
+      await page.setViewportSize({ width, height });
+      await settings.send("Page.setFontSizes", { fontSizes: { standard: 16 * percent / 100 } });
+      await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
+      const seen = await page.evaluate(() => {
+        const bar = document.querySelector(".listen").getBoundingClientRect(), button = document.querySelector("yomifuda-player").shadowRoot.querySelector("button");
+        return { rem: parseFloat(getComputedStyle(document.documentElement).fontSize), wide: document.documentElement.scrollWidth, top: bar.top, bar: bar.height,
+                 lines: button.offsetHeight / parseFloat(getComputedStyle(button).lineHeight) };
+      });
+      const where = `${width}x${height} 文字 ${percent}% ${await page.getByRole("button").textContent()} ${JSON.stringify(seen)}`;
+      assert.equal(seen.rem, 16 * percent / 100, where);
+      assert.ok(seen.wide <= width, where);
+      assert.ok(seen.lines < 3, where);
+      if (stays) assert.ok(seen.top === 0 && seen.bar <= height / 3, where);
+      else assert.ok(seen.top + seen.bar < 0, where);
+    }
   }
 });
 

@@ -465,17 +465,21 @@ const WORKERS = 4;
 const ENSURE_IN_WORKER = `
   const { parentPort, workerData: { models, path, bytes, gate } } = require("node:worker_threads");
   console.error = () => {};
-  const waiting = [];
-  const get = () => new Promise((resolve, reject) => {
-    if (waiting.push(resolve) < 2) return;
+  // Atomics.wait はスレッドを止めるので、同じ worker の中の 2 つの呼び出しが get まで来た後に、1 度だけ待つ。
+  const gather = async () => {
+    await new Promise(setImmediate);
     if (Atomics.add(gate, 0, 1) === ${WORKERS - 1}) {
       Atomics.store(gate, 1, 1);
       Atomics.notify(gate, 1);
     } else if (Atomics.wait(gate, 1, 0, 10_000) === "timed-out") {
-      reject(new Error("worker がそろわない"));
+      throw new Error("worker がそろわない");
     }
-    for (const start of waiting) start(bytes);
-  });
+  };
+  let gathered;
+  const get = async () => {
+    await (gathered ??= gather());
+    return bytes;
+  };
   const model = { path, size: bytes.length, get };
   import(models).then(({ ensure }) => Promise.all([ensure(model), ensure(model)]))
     .catch(String).then((answer) => parentPort.postMessage(answer));

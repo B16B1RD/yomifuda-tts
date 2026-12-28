@@ -25,7 +25,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .choices select { max-width: 100%; min-height: 2.75rem; padding: 0; font: inherit; font-size: 1rem; color: inherit; background: var(--ground);
   border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 0.5em; }
 .choices select:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-/* 幅 320px のスマートフォンでも、少し縮めて 1 行に収める（長い案は、選んだときに終わりの 1 字ほどが欠ける）。文字を大きくして、これより狭くなるときは折り返す。 */
+/* 幅 320px ほどの狭いスマートフォンでも、少し縮めて 1 行に収める（長い案は、選んだときに終わりの 1 字ほどが欠ける）。文字を大きくして、これより狭くなるときは折り返す。 */
 @media (min-width: 20em) { .choices { flex-wrap: nowrap; } }
 /* 長い記事の途中でも操作できるように、上に残す。画面の高さが足りないと（文字を大きくしたときも）記事が隠れるので、残さない。 */
 @media (min-height: 34em), (min-width: 40em) and (min-height: 22em) {

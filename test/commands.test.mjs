@@ -1,0 +1,266 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { voiceModel } from "../src/models.mjs";
+import { check } from "../src/check.mjs";
+import { publish, VOICE_PATH } from "../src/publish.mjs";
+import { review } from "../src/review.mjs";
+import { fakeReaders, html, site, temporary } from "./fake.mjs";
+
+const KNOWN = {
+  "今日は晴れ。": ["キョ'ウワ/ハレ'", "きょ'ーわ/はれ'"], "人気のない道。": ["ニンキノ/ナ'イ/ミチ", "ひとけ'の/な'い/みち"],
+  "明日は雨。": ["アシタ'ワ/ア'メ", "あした'わ/あ'め"], "終わり。": ["オワリ", "おわり"],
+};
+const ARTICLE = "<p>今日は晴れ。人気のない道。</p><p>終わり。</p>";
+const agreed = (text, reading) => ({ text, reading, by: "agreed" });
+const writer = (text, reading) => ({ text, reading, by: "writer" });
+
+/** check を偽の読み手で行い、読み手に渡った文と表示を返す。 */
+async function run(page) {
+  const readers = fakeReaders(KNOWN), lines = [];
+  let loads = 0;
+  await check(page, { load: async () => { loads += 1; return readers; }, print: (line) => lines.push(line) });
+  return { seen: readers.seen, loads, output: lines.join("\n") };
+}
+
+test("check は、食い違う文だけを確認待ちにして、2 つの読みを見せる", async (t) => {
+  const { page, entries } = await site(t, ARTICLE);
+  const { output } = await run(page);
+  assert.deepEqual(await entries(), [
+    agreed("今日は晴れ。", "キョ'ーワ/ハレ'。"),
+    { text: "人気のない道。", by: "pending", candidates: { "chibi-yomi": "ニンキノ/ナ'イ/ミチ。", mecari: "ヒトケ'ノ/ナ'イ/ミチ。" } },
+    agreed("終わり。", "オワリ。"),
+  ]);
+  assert.match(output, /全 3 文、変わらない 0、一致 2、確認待ち 1/);
+  assert.match(output, /人気のない道。\n.*ニンキノ.*\n.*ヒトケ'ノ/);
+});
+
+test("1 文を変えると、読み手に渡るのはその 1 文だけで、ほかの行は残る", async (t) => {
+  const { page, write, entries } = await site(t, ARTICLE);
+  await run(page);
+  await write(ARTICLE.replace("今日は晴れ。", "明日は雨。"));
+  const { seen, output } = await run(page);
+  assert.deepEqual(seen, ["明日は雨。"]);
+  assert.deepEqual((await entries()).map(({ text, by }) => [text, by]), [["明日は雨。", "agreed"], ["人気のない道。", "pending"], ["終わり。", "agreed"]]);
+  assert.match(output, /変わらない 1、一致 1、確認待ち 1/);
+});
+
+test("新しい文が無ければモデルを読み込まず、消えた文の行は落とし、書き手の読みは残す", async (t) => {
+  const { page, write, entries, save } = await site(t, ARTICLE);
+  await save([agreed("今日は晴れ。", "キョ'ーワ/ハレ'。"), writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), agreed("終わり。", "オワリ。")]);
+  await write("<p>終わり。人気のない道。</p>");
+  const { loads } = await run(page);
+  assert.equal(loads, 0);
+  assert.deepEqual(await entries(), [agreed("終わり。", "オワリ。"), writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。")]);
+});
+
+const voiceIn = async (dir) => {
+  const file = join(dir, "voice.gguf");
+  await writeFile(file, "声");
+  return async () => file;
+};
+const quiet = { print() {}, warn() {} };
+const DECIDED = [agreed("今日は晴れ。", "キョ'ーワ/ハレ'。"), writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), agreed("終わり。", "オワリ。")];
+
+test("publish は、決まっていない文が 1 つでもあれば、並べて 1 を返し、何も書かない", async (t) => {
+  const { dir, page, save } = await site(t, ARTICLE);
+  const out = join(dir, "yomifuda");
+  const cases = [
+    [[DECIDED[0], { text: "人気のない道。", by: "pending", candidates: { "chibi-yomi": "ア。", mecari: "イ。" } }, DECIDED[2]], /人気のない道。\n.*確認待ち/],
+    [[DECIDED[0], DECIDED[2]], /人気のない道。\n.*まだ読んでいない/],
+    [[DECIDED[0], writer("人気のない道。", "人気。"), DECIDED[2]], /人気のない道。\n.*「人」/],
+  ];
+  for (const [entries, message] of cases) {
+    await save(entries);
+    const lines = [];
+    assert.equal(await publish(page, out, { voice: await voiceIn(dir), print() {}, warn: (line) => lines.push(line) }), 1);
+    assert.match(lines.join("\n"), message);
+    assert.ok(!existsSync(out));
+  }
+});
+
+test("publish は、声に要るファイルだけを、chibi-runtime のものは 1 バイトも変えずに置く", async (t) => {
+  const { dir, page, save } = await site(t, ARTICLE);
+  const out = join(dir, "yomifuda");
+  await save(DECIDED);
+  assert.equal(await publish(page, out, { ...quiet, voice: await voiceIn(dir) }), 0);
+  const placed = (await readdir(out, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(out.length + 1));
+  const runtime = placed.filter((path) => path.startsWith("chibi-runtime/"));
+  assert.ok(runtime.includes("chibi-runtime/LICENSE") && runtime.some((path) => path.endsWith("relaxed/chibi_tts_bg.wasm")) && runtime.some((path) => path.endsWith("simd/chibi_tts_bg.wasm")));
+  const original = dirname(dirname(fileURLToPath(import.meta.resolve("chibi-runtime"))));
+  for (const path of runtime) assert.deepEqual(await readFile(join(out, path)), await readFile(join(original, path.slice("chibi-runtime/".length))), path);
+  assert.deepEqual(placed.filter((path) => /chibi_yomi|chibi_asr|chibi_llm|mecari/.test(path)), []);
+  assert.equal(await readFile(join(out, VOICE_PATH), "utf8"), "声");
+  assert.ok(placed.includes("LICENSE") && placed.includes("yomifuda.mjs"));
+  // 静的に import しているファイルが、すべて置かれている。
+  for (const path of placed.filter((name) => /\.m?js$/.test(name) && !name.includes("/dist/"))) {
+    for (const [, target] of (await readFile(join(out, path), "utf8")).matchAll(/^import [^;]*from "([^"]+)";/gm)) {
+      assert.ok(existsSync(join(out, dirname(path), target)), `${path} の ${target}`);
+    }
+  }
+});
+
+test("配った worker.mjs は、声のモデルだけを読み込みに行く", async (t) => {
+  const { dir, page, save } = await site(t, ARTICLE);
+  const out = join(dir, "yomifuda");
+  await save(DECIDED);
+  await publish(page, out, { ...quiet, voice: await voiceIn(dir) });
+  // worker の代わりに、この場で読み込む。声のファイルは偽物なので、大きさの確かめで断られる。
+  const answer = new Promise((resolve) => { globalThis.postMessage = resolve; });
+  globalThis.onmessage = null;
+  await import(join(out, "worker.mjs"));
+  globalThis.onmessage({ data: { id: 0, type: "load" } });
+  const { id, error } = await answer;
+  assert.equal(id, 0);
+  assert.match(error, /chibi-tts-int4\.gguf has 3 bytes/);
+});
+
+/** review に要求を送る。fetch は Host を変えられないので、node:http を使う。 */
+const ask = (url, { method = "GET", headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  request(url, { method, headers }, async (response) => {
+    const text = Buffer.concat(await response.toArray()).toString();
+    resolve({ status: response.statusCode, type: response.headers["content-type"], text });
+  }).on("error", reject).end(body);
+});
+const JSON_TYPE = { "Content-Type": "application/json" };
+
+async function reviewing(t) {
+  const place = await site(t, ARTICLE);
+  await run(place.page);
+  const { url, close } = await review(place.page, { print() {}, voice: await voiceIn(place.dir) });
+  t.after(close);
+  const decide = (body, headers = JSON_TYPE) => ask(`${url}api/decide`, { method: "POST", headers, body: JSON.stringify(body) });
+  return { ...place, url, decide };
+}
+
+test("review は、決めた読みをその文の行だけに書く", async (t) => {
+  const { url, decide, entries } = await reviewing(t);
+  const before = await entries();
+  const state = JSON.parse((await ask(`${url}api/state`)).text);
+  assert.deepEqual(state.sentences[1].candidates.mecari.parts[0], { text: "ヒトケ'", differs: true });
+  const answer = await decide({ text: "人気のない道。", nth: 0, reading: "ひとけ'の/な'い/みち。" });
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(await entries(), [before[0], writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), before[2]]);
+});
+
+test("review は、別の Host と、JSON でない POST を断り、何も書かない", async (t) => {
+  const { url, decide, entries } = await reviewing(t);
+  const before = await entries(), body = { text: "人気のない道。", nth: 0, reading: "ヒトケ。" };
+  const { port } = new URL(url);
+  for (const host of ["example.com", `example.com:${port}`, `127.0.0.1:${Number(port) + 1}`, "localhost"]) {
+    assert.equal((await ask(`${url}api/state`, { headers: { Host: host } })).status, 403, host);
+    assert.equal((await decide(body, { ...JSON_TYPE, Host: host })).status, 403, host);
+  }
+  for (const type of ["text/plain", "application/x-www-form-urlencoded", "text/plain; application/json"]) {
+    assert.equal((await decide(body, { "Content-Type": type })).status, 415, type);
+  }
+  assert.equal((await decide(body, {})).status, 415);
+  assert.deepEqual(await entries(), before);
+  assert.equal((await ask(url, { headers: { Host: `localhost:${port}` } })).status, 200);
+});
+
+test("review は、開いた後に文が変わっていたら書かず、使えない読みは理由を返す", async (t) => {
+  const { decide, entries, write } = await reviewing(t);
+  const before = await entries();
+  const wrong = await decide({ text: "人気のない道。", nth: 0, reading: "人気。" });
+  assert.equal(wrong.status, 422);
+  assert.match(JSON.parse(wrong.text).error, /「人」/);
+  await write(ARTICLE.replace("人気のない道。", "人気のある道。"));
+  const stale = await decide({ text: "人気のない道。", nth: 0, reading: "ヒトケ。" });
+  assert.equal(stale.status, 409);
+  assert.match(JSON.parse(stale.text).error, /yomifuda check/);
+  assert.equal((await decide({ text: "人気のある道。", nth: 0, reading: "ヒトケ。" })).status, 409);
+  assert.deepEqual(await entries(), before);
+});
+
+test("同じ文が 2 度出るとき、review は選んだ方だけを変え、続けて決めても失わない", async (t) => {
+  const { decide, entries, write, page } = await reviewing(t);
+  await write("<p>人気のない道。終わり。人気のない道。</p>");
+  await run(page);
+  const answers = await Promise.all([decide({ text: "人気のない道。", nth: 1, reading: "ニンキノ/ナ'イ/ミチ。" }), decide({ text: "人気のない道。", nth: 0, reading: "ヒトケ'ノ/ナ'イ/ミチ。" })]);
+  assert.deepEqual(answers.map(({ status }) => status), [200, 200]);
+  assert.deepEqual((await entries()).map(({ reading }) => reading), ["ヒトケ'ノ/ナ'イ/ミチ。", "オワリ。", "ニンキノ/ナ'イ/ミチ。"]);
+});
+
+test("review は、読者と同じファイルを、動く種類で配る", async (t) => {
+  const { url } = await reviewing(t);
+  const type = async (path) => (await ask(url + path)).type;
+  assert.match(await type("yomifuda/worker.mjs"), /javascript/);
+  assert.equal(await type("yomifuda/chibi-runtime/dist/tts/web/simd/chibi_tts_bg.wasm"), "application/wasm");
+  assert.equal((await ask(`${url}yomifuda/${VOICE_PATH}`)).text, "声");
+  assert.equal((await ask(`${url}yomifuda/..%2f..%2fpackage.json`)).status, 404);
+});
+
+test("モデルを取れなかったときも、途中で切れたときも、書きかけを残さない", async (t) => {
+  const dir = await temporary(t), { fetch } = globalThis, { XDG_CACHE_HOME } = process.env;
+  t.after(() => {
+    globalThis.fetch = fetch;
+    if (XDG_CACHE_HOME === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = XDG_CACHE_HOME;
+  });
+  process.env.XDG_CACHE_HOME = dir;
+  t.mock.method(console, "error", () => {});
+  for (const response of [() => new Response("", { status: 503 }), () => new Response("途中まで")]) {
+    globalThis.fetch = async () => response();
+    await assert.rejects(voiceModel(), /モデルを取れませんでした.*chibi-tts-int4\.gguf/);
+    assert.deepEqual((await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()), []);
+  }
+  const file = join(dir, "yomifuda-tts", VOICE_PATH);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, "壊れたファイル");
+  await assert.rejects(voiceModel(), /壊れています/);
+});
+
+const cli = (...args) => new Promise((resolve) => {
+  execFile(process.execPath, [fileURLToPath(new URL("../bin/yomifuda.mjs", import.meta.url)), ...args],
+           (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+});
+
+test("使い方の誤りは、理由を標準エラーに出して 2 で終わり、スタックを見せない", async (t) => {
+  const { dir, page, write, save } = await site(t, ARTICLE);
+  const fails = async (message, ...args) => {
+    const { code, stderr, stdout } = await cli(...args);
+    assert.equal(code, 2, stderr);
+    assert.match(stderr, message);
+    assert.doesNotMatch(stderr, /\n\s+at /);
+    assert.equal(stdout, "");
+  };
+  await fails(/使い方/);
+  await fails(/speak という命令はありません/, "speak");
+  await fails(/check の使い方が違います/, "check");
+  await fails(/ページがありません/, "check", join(dir, "none.html"));
+  await fails(/先に yomifuda check/, "review", page);
+  await writeFile(page, html(ARTICLE).replace(/<yomifuda-player.*player>/, ""));
+  await fails(/0 個です/, "check", page);
+  await writeFile(page, html(ARTICLE).replace(/<yomifuda-player.*player>/, "$&$&"));
+  await fails(/2 個です/, "check", page);
+  await writeFile(page, html(ARTICLE).replace('for="article"', 'for="main"'));
+  await fails(/for="main"/, "check", page);
+  for (const readings of ["/abs.json", "https://example.com/a.json"]) {
+    await writeFile(page, html(ARTICLE).replace("article.yomi.json", readings));
+    await fails(/相対の道筋/, "check", page);
+  }
+  await write("<p>※</p>");
+  await fails(/読む文がありません/, "check", page);
+  await write(ARTICLE);
+  await save([{ text: "x" }]);
+  await fails(/読みのファイルを使えません/, "check", page);
+});
+
+test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちでは 1 で終わる", async (t) => {
+  const { dir, page, save } = await site(t, ARTICLE);
+  await save(DECIDED);
+  const checked = await cli("check", page);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.match(checked.stdout, /全 3 文、変わらない 3、一致 0、確認待ち 0/);
+  await save([DECIDED[0], DECIDED[2]]);
+  const { code, stderr } = await cli("publish", page, join(dir, "yomifuda"));
+  assert.equal(code, 1);
+  assert.match(stderr, /人気のない道。/);
+});

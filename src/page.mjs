@@ -1,0 +1,63 @@
+// 書き手の HTML と、その隣の読みのファイル。
+import { existsSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseHTML } from "linkedom";
+import { match, parse, serialize } from "../web/readings.mjs";
+import { collect } from "../web/text.mjs";
+import { Failure } from "./failure.mjs";
+
+const USAGE = `<yomifuda-player for="記事の id" readings="article.yomi.json"></yomifuda-player>`;
+
+export const shown = (path) => relative(process.cwd(), path) || path;
+
+function readingsPath(page, readings) {
+  if (!readings) throw new Failure(`<yomifuda-player> に readings がありません。読みのファイルの場所を書いてください。\n${USAGE}`);
+  const url = new URL(readings, pathToFileURL(page));
+  if (url.protocol !== "file:" || /^[/\\]/.test(readings)) {
+    throw new Failure(`readings="${readings}" は使えません。ページからの相対の道筋で書いてください（例: article.yomi.json）。`);
+  }
+  return fileURLToPath(url);
+}
+
+/** ページを読む。{ page, title, sentences, voice, speed, readings: 読みのファイルの場所, entries: その行か null } */
+export async function openPage(path) {
+  const page = resolve(path);
+  let html;
+  try {
+    html = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(page));
+  } catch (error) {
+    throw new Failure(error.code === "ENOENT" ? `ページがありません: ${path}` : `ページを UTF-8 の HTML として読めません: ${path}（${error.message}）`);
+  }
+  const { document } = parseHTML(html);
+  const players = document.querySelectorAll("yomifuda-player");
+  if (players.length !== 1) {
+    throw new Failure(`${path} の <yomifuda-player> は ${players.length} 個です。ちょうど 1 つ置いてください。\n${USAGE}`);
+  }
+  const [player] = players;
+  const id = player.getAttribute("for");
+  const root = id && document.getElementById(id);
+  if (!root) throw new Failure(`<yomifuda-player> の for="${id ?? ""}" の要素が ${path} にありません。読む範囲の id を書いてください。\n${USAGE}`);
+  const readings = readingsPath(page, player.getAttribute("readings"));
+  const sentences = collect(root);
+  if (!sentences.length) throw new Failure(`${path} の id="${id}" の中に、読む文がありません。`);
+  let entries = null;
+  if (existsSync(readings)) {
+    try {
+      entries = parse(await readFile(readings, "utf8"));
+    } catch (error) {
+      throw new Failure(`読みのファイルを使えません: ${shown(readings)}（${error.message}）\n直すか、消して check からやり直してください。`);
+    }
+  }
+  return { page, title: document.title, sentences, voice: player.getAttribute("voice"), speed: player.getAttribute("speed"), readings, entries };
+}
+
+/** 文ごとの読みの行。無ければ null。 */
+export const rowsOf = ({ sentences, entries }) => match(sentences, entries ?? []);
+
+export async function save(readings, entries) {
+  const part = `${readings}.${process.pid}.part`;
+  await writeFile(part, serialize(entries));
+  await rename(part, readings);
+}

@@ -5,8 +5,8 @@
     "sentences": 77,
     "letters": 3949,
     "plain": {
-      "misread": 17,
-      "found": 12,
+      "misread": 16,
+      "found": 11,
       "missed": [
         {
           "text": "すべて全く透明なガス体の蒸気が滴になる際には、必ず何かその滴の心になるものがあって、そのまわりに蒸気が凝ってくっつくので、もしそういう心がなかったら、霧は容易にできないということが学者の研究でわかって来ました。",
@@ -36,7 +36,7 @@
       ],
       "pending": 14,
       "pendingLetters": 680,
-      "pendingRight": 2
+      "pendingRight": 3
     },
     "helped": {
       "pending": 10,
@@ -105,7 +105,7 @@
       "corrected": 2,
       "correctedSounds": 2
     },
-    "bytes": 38134,
-    "gzip": 10257
+    "bytes": 38128,
+    "gzip": 10258
   }
 ]

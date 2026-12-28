@@ -1,4 +1,4 @@
-// 読みのファイル（*.yomi.json）の形と、文章との照合。ブラウザと Node で共用する。
+// 読みのファイル（*.yomi.json）の形と、文章との照合。ブラウザーと Node で共用する。
 
 export const FORMAT = "yomifuda-readings 1";
 const MARK = /[。？！?!]$/;
@@ -51,7 +51,7 @@ export function match(sentences, entries) {
 export const tidy = (reading) => reading.normalize("NFKC").replace(/\s/g, "").replaceAll("’", "'").replaceAll("?", "？").replaceAll("!", "！")
   .replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 
-/** 読みを chibi-tts の音の並びにする。`layer1` は chibi-runtime のもの（置き場がブラウザと Node で違うので受け取る）。 */
+/** 読みを chibi-tts の音の並びにする。`layer1` は chibi-runtime のもの（置き場がブラウザーと Node で違うので受け取る）。 */
 export function layerOf(reading, layer1) {
   if (!reading) return { symbols: [], pitch: [] };
   const [mark = ""] = MARK.exec(reading) ?? [];

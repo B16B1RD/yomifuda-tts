@@ -1,4 +1,4 @@
-// ページの文章を文に切り、文ごとに元の文字の位置を返す。ブラウザでも Node（linkedom）でも同じ結果になる。
+// ページの文章を文に切り、文ごとに元の文字の位置を返す。ブラウザーでも Node（linkedom）でも同じ結果になる。
 
 const INLINE = new Set(("a abbr b bdi bdo cite code data del dfn em i img ins kbd label mark picture q rb ruby s samp small source "
   + "span strong sub sup time u var wbr font").split(" "));

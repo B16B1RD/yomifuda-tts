@@ -2,7 +2,7 @@
 
 日本語の Web ページに、**書き手が確かめた読み**で読み上げる機能を足すツールです。
 2 つの読み手（読みを推定するプログラムの chibi-yomi と Mecari）に同じ文章を読ませ、読みが食い違った文だけを、公開の前に書き手に見せます。読みが一致した文は、書き手が直さなければ、その読みを使います。
-決まった読みは文章と一緒に配ります。読者のブラウザが読み込むモデルは声のモデルだけで、その場で音声を合成します。
+決まった読みは文章と一緒に配ります。読者のブラウザーが読み込むモデルは声のモデルだけで、その場で音声を合成します。
 
 > [!NOTE]
 > これは [chibi-tts](https://github.com/simulacra-inc/chibi-tts) を土台にした、**非公式の派生**です。
@@ -34,7 +34,7 @@
 ## デモを動かす
 
 実際の記事 3 本（随筆、技術ブログ、オープンソースの手引き）を、確かめた読みで読み上げます。
-Chrome などの Chromium 系のブラウザで次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
+Chrome などの Chromium 系のブラウザーで次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
 
 **<https://b16b1rd.github.io/yomifuda-tts/>**
 
@@ -43,7 +43,7 @@ Chrome などの Chromium 系のブラウザで次の URL を開いてくださ�
 
 ### 手元で動かす
 
-用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome などの Chromium 系のブラウザです。
+用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome などの Chromium 系のブラウザーです。
 
 ```sh
 git clone https://github.com/B16B1RD/yomifuda-tts.git
@@ -52,7 +52,7 @@ npm ci
 npm run demo
 ```
 
-1. `デモ: http://127.0.0.1:…/` と出たら、その URL をブラウザで開きます。
+1. `デモ: http://127.0.0.1:…/` と出たら、その URL をブラウザーで開きます。
 2. 記事を選びます。
 3. 「読み上げる」を押します。
 4. 終わるときは Ctrl+C を押します。
@@ -141,7 +141,7 @@ node ../yomifuda-tts/bin/yomifuda.mjs check article.html
 node ../yomifuda-tts/bin/yomifuda.mjs review article.html
 ```
 
-出てきた URL をブラウザで開きます。この画面は、自分のパソコンの中だけで動きます。確認待ちの文ごとに、次のように決めます。
+出てきた URL をブラウザーで開きます。この画面は、自分のパソコンの中だけで動きます。確認待ちの文ごとに、次のように決めます。
 
 1. 2 つの読みのどちらかを選ぶか、欄の中を直します。
 2. 「この読みを聴く」を押して確かめます。
@@ -169,13 +169,13 @@ node ../yomifuda-tts/bin/yomifuda.mjs publish article.html yomifuda
 
 ### 5. 手元で確かめて公開する
 
-ファイルを直接開く（`file://`）と動かないので、手元でも Web サーバを通して見ます。Python があれば、次の 1 行で足ります。
+ファイルを直接開く（`file://`）と動かないので、手元でも Web サーバーを通して見ます。Python があれば、次の 1 行で足ります。
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-1. ブラウザで `http://127.0.0.1:8000/article.html` を開きます。
+1. ブラウザーで `http://127.0.0.1:8000/article.html` を開きます。
 2. 「読み上げる」を押して確かめます。
 3. よければ、`article.html`・`article.yomi.json`・`yomifuda/` の 3 つを、同じ並びのままサイトに置きます。
 
@@ -184,7 +184,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 公開する場所には、次の決まりがあります。
 
 - **https が必要です。** http のままで動くのは、localhost と 127.0.0.1 だけです。
-- **`.mjs` を JavaScript の MIME タイプ（`text/javascript`）で返すサーバが必要です。** 違う MIME タイプで返ると、ボタンが出ません。
+- **`.mjs` を JavaScript の MIME タイプ（`text/javascript`）で返すサーバーが必要です。** 違う MIME タイプで返ると、ボタンが出ません。
 - **Content-Security-Policy を使っているなら、WebAssembly の許可が必要です。** 次の指定で動くことを確かめました。
   `'unsafe-inline'` はボタンの見た目のためで、無くても読み上げはできます。
 
@@ -192,7 +192,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'
   ```
 
-読者のブラウザのうち、動くことを確かめたのは Chromium だけです。Safari と Firefox では確かめていません。
+読者のブラウザーのうち、動くことを確かめたのは Chromium だけです。Safari と Firefox では確かめていません。
 
 ### 文章を直したとき
 
@@ -231,11 +231,11 @@ check で読み直されるのは、変わった文・新しい文・まだ決�
 比べるのは音だけです。「トウキョウ」と「トーキョー」のような書き方の違いと、アクセントの違いは数えません。
 
 **読みを文章と一緒に配る。** 読みのファイルには、文と読みの組が、文章の順に入っています。
-読者のブラウザは、ページの文章を同じ規則で文に切り、同じ文の読みを探します。文が 1 文字でも違えば使いません。
+読者のブラウザーは、ページの文章を同じ規則で文に切り、同じ文の読みを探します。文が 1 文字でも違えば使いません。
 
-**読者は声だけを読み込む。** 読みはもう決まっているので、読者のブラウザは 2 つの読み手を読み込みません。
+**読者は声だけを読み込む。** 読みはもう決まっているので、読者のブラウザーは 2 つの読み手を読み込みません。
 chibi-tts は「どう読むか」と「音声の合成」が分かれていて、読みを外から渡せます。このツールは、その仕組みをそのまま使っています。
-音声はブラウザの中で合成するので、文章や音声をサーバに送ることはありません。
+音声はブラウザーの中で合成するので、文章や音声をサーバーに送ることはありません。
 
 ## 測った結果
 
@@ -264,7 +264,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
 - 記事の初めから順に読みます。途中の文を選んで始めることはできません。
-- 動くことを確かめたブラウザは Chromium だけです。Safari と Firefox、読み上げソフトでは確かめていません。
+- 動くことを確かめたブラウザーは Chromium だけです。Safari と Firefox、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
 
@@ -287,9 +287,9 @@ npm run test:browser
 
 ### 土台にしたもの
 
-- **[chibi-tts](https://github.com/simulacra-inc/chibi-tts)**（Simulacra Inc.、Apache-2.0）：声そのものです。3.1 MB のモデルが、ブラウザの中だけで話します。この小ささが無ければ、個人の記事に声を添えようとは考えませんでした。
+- **[chibi-tts](https://github.com/simulacra-inc/chibi-tts)**（Simulacra Inc.、Apache-2.0）：声そのものです。3.1 MB のモデルが、ブラウザーの中だけで話します。この小ささが無ければ、個人の記事に声を添えようとは考えませんでした。
 - **[chibi-yomi](https://github.com/simulacra-inc/chibi-yomi)**（Simulacra Inc.、Apache-2.0）：1 つ目の読み手です。語の読みの決め方・読みの比べ方・評価のプログラムまで公開されているので、同じ基準で測れました。
-- **[chibi-runtime](https://github.com/simulacra-inc/chibi-runtime)**（Simulacra Inc.、Apache-2.0）：上の 2 つをブラウザと Node.js で動かします。初めから chibi-yomi 以外の読み手も渡せる作りなので、確かめた読みをそのまま話させることができました。Mecari をつなぐ [chibi-runtime-mecari](https://www.npmjs.com/package/chibi-runtime-mecari) と、聞き取りに使った chibi-asr も、同じ作者のものです。
+- **[chibi-runtime](https://github.com/simulacra-inc/chibi-runtime)**（Simulacra Inc.、Apache-2.0）：上の 2 つをブラウザーと Node.js で動かします。初めから chibi-yomi 以外の読み手も渡せる作りなので、確かめた読みをそのまま話させることができました。Mecari をつなぐ [chibi-runtime-mecari](https://www.npmjs.com/package/chibi-runtime-mecari) と、聞き取りに使った chibi-asr も、同じ作者のものです。
 - **[Mecari](https://github.com/google/mecari)**（Google、Apache-2.0）：2 つ目の読み手です。JSUT で 2 つの読みが食い違った 119 文のうち、85 文では Mecari だけが正しい読みでした。確認画面でも、初めに選ばれるようにしています。
 
 chibi-tts の声は、Aratako さんの [Irodori-TTS v4.1-Small](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small) と

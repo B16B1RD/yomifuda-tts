@@ -57,7 +57,7 @@ function record() {
 /** 開いて、押して、`until` 番目の文が鳴り始めるまで（0 なら最後まで）待つ。 */
 async function listen(context, url, files, until) {
   const page = await context.newPage(), requests = [];
-  // サーバーが配ったものではなく、ブラウザが出した要求を見る。worker の中からの要求も、よそへの要求も、失敗した要求も入る。
+  // サーバーが配ったものではなく、ブラウザーが出した要求を見る。worker の中からの要求も、よそへの要求も、失敗した要求も入る。
   const asked = (request) => requests.push(request.url());
   context.on("request", asked);
   await page.addInitScript(record);
@@ -118,12 +118,12 @@ function report({ machine, articles, end }) {
     ...kinds("開いただけ（押す前）", ({ first }) => first.before), ...kinds("初めて押してから、鳴り始めるまで", ({ first }) => first.pressed),
     ...kinds("2 度目に開いて押したとき", ({ second }) => second.pressed),
     row("**押してから鳴り始めるまで**", () => ""), row("初めて", ({ first }) => `${first.seconds.toFixed(2)} 秒`), row("2 度目", ({ second }) => `${second.seconds.toFixed(2)} 秒`),
-    row("**鳴り始めた後までに、ブラウザが出した要求（2 度の合計）**", ({ first, second }) => first.requests + second.requests),
+    row("**鳴り始めた後までに、ブラウザーが出した要求（2 度の合計）**", ({ first, second }) => first.requests + second.requests),
     row("そのうち、配信元の外へ", ({ first, second }) => first.outside + second.outside), row("そのうち、chibi-yomi と Mecari のモデルへ", ({ first, second }) => first.readers + second.readers),
   ].join("\n");
   const sounds = ({ sounds: all }) => all.map(({ seconds, loudness }) => `${seconds.toFixed(2)} 秒（${loudness.toFixed(3)}）`).join("、");
-  return `# 読者のブラウザが読み込む量と、鳴り始めるまでの時間\n\n${table}\n\n大きさは圧縮なしのファイルの大きさで、（）は数。1 kB は 1,000 バイト。同じ機械の中で配っているので、時間に回線の分は入っていない（${machine}）。`
-    + `声のモデルは、初めて押したときにブラウザにしまわれ、2 度目は取りに行かない。コードは、このデモの配信がキャッシュの指示を出さないので、毎回取りに行く。`
+  return `# 読者のブラウザーが読み込む量と、鳴り始めるまでの時間\n\n${table}\n\n大きさは圧縮なしのファイルの大きさで、（）は数。1 kB は 1,000 バイト。同じ機械の中で配っているので、時間に回線の分は入っていない（${machine}）。`
+    + `声のモデルは、初めて押したときにブラウザーにしまわれ、2 度目は取りに行かない。コードは、このデモの配信がキャッシュの指示を出さないので、毎回取りに行く。`
     + `コードの中の chibi-runtime/js/yomi.mjs は、chibi-tts のコードが import する 2 kB のコードで、読み手のモデルではない。外への要求か、読み手のモデルへの要求が 1 つでもあれば、この測定は失敗する。\n\n`
     + `## 本物の声で鳴ったこと\n\n鳴らした音の長さと、大きさ（二乗平均の平方根。${SILENT} より大きいことを確かめた）。\n\n`
     + articles.map((a) => `- ${a.name}: ${a.first.sentences} 文目が鳴り始めるまで。${sounds(a.first)}`).join("\n")

@@ -19,7 +19,7 @@ export function morasOfSymbols(symbols) {
   return out;
 }
 
-/** JSUT の、`ids` の文。{ id, text, answer, moras } */
+/** JSUT の、`ids` の文。{ id, text, moras: 正解 } */
 export function jsutRows(kana, phoneme, ids) {
   const texts = new Map(), symbols = new Map();
   let id;
@@ -32,17 +32,17 @@ export function jsutRows(kana, phoneme, ids) {
   }
   return ids.map((key) => {
     if (!texts.has(key) || !symbols.has(key)) throw new Error(`jsut-label に ${key} がありません`);
-    return { id: key, text: texts.get(key), answer: symbols.get(key), moras: morasOfSymbols(symbols.get(key)) };
+    return { id: key, text: texts.get(key), moras: morasOfSymbols(symbols.get(key)) };
   });
 }
 
-/** ITA の *_transcript_ruby_utf8.txt の文。{ id, text, answer, moras } */
+/** ITA の *_transcript_ruby_utf8.txt の文。{ id, text, moras: 正解 } */
 export function itaRows(file) {
   return file.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
     const colon = line.indexOf(":"), comma = line.lastIndexOf(",");
     const answer = line.slice(comma + 1);
     const kana = answer.normalize("NFKC").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[^ァ-ヺー]/g, "");
-    return { id: line.slice(0, colon), text: line.slice(colon + 1, comma).normalize("NFC").replace(/\([^)]*\)/g, ""), answer, moras: morasOfReading(kana) };
+    return { id: line.slice(0, colon), text: line.slice(colon + 1, comma).normalize("NFC").replace(/\([^)]*\)/g, ""), moras: morasOfReading(kana) };
   });
 }
 
@@ -76,6 +76,18 @@ export function shortDiff(a, b, rule) {
   return out.join("、");
 }
 
+/** `a` を `b` にするのに、モーラをいくつ抜き、足し、替えればよいか。 */
+export function distance(a, b) {
+  const [from, to] = [a.map(String), b.map(String)];
+  let row = Array.from({ length: to.length + 1 }, (_, j) => j);
+  for (const [i, mora] of from.entries()) {
+    const next = [i + 1];
+    to.forEach((other, j) => next.push(Math.min(row[j + 1] + 1, next[j] + 1, row[j] + (mora === other ? 0 : 1))));
+    row = next;
+  }
+  return row.at(-1);
+}
+
 /**
  * 比べ方。どれも、正解と比べるときにも、2 つの読みを比べるときにも使う。片方でだけ イウ と ユウ を同じとみなすと、食い違いに
  * ならない「言う」が見逃しに数えられてしまう。iu は両方を同じとみなす（ITA の evaluate.py の比べ方）、apart は別とみなす（JSUT の
@@ -103,7 +115,6 @@ export function score(rows, answers, rule) {
     neither: count(({ pending, wrong, mecariWrong }) => pending && wrong && mecariWrong),
     mecariWrong: count(({ mecariWrong }) => mecariWrong),
     missed: judged.filter(({ wrong, pending }) => wrong && !pending)
-      .map(({ id, text, answer, "chibi-yomi": yomi, mecari, yomi: said, moras: right }) => (
-        { id, text, answer, "chibi-yomi": yomi, mecari, difference: shortDiff(said, right, rule) })),
+      .map(({ id, yomi, moras }) => ({ id, difference: shortDiff(yomi, moras, rule) })),
   };
 }

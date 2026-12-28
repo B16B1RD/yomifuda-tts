@@ -29,8 +29,8 @@ function table(results) {
   ].join("\n");
 }
 
-const misses = ({ name, scores: { iu } }) => `## 見逃した文: ${name}（${iu.missed.length} 文）\n\n${iu.missed.map((m) => (
-  `- ${m.id} ${m.text}\n  - 読み→正解: ${m.difference}\n  - chibi-yomi: \`${m["chibi-yomi"]}\`\n  - Mecari: \`${m.mecari}\``)).join("\n") || "ありません。"}`;
+const misses = ({ name, scores: { iu } }) => `## 見逃した文: ${name}（${iu.missed.length} 文）\n\n${
+  iu.missed.map(({ id, difference }) => `- ${id}: ${difference}`).join("\n") || "ありません。"}`;
 
 const NOTE = `比べ方は、正解と比べるときにも、2 つの読みを比べるときにも、同じものを使う。トウキョウ と トーキョー は同じとみなし、アクセントの違いは数えない。
 
@@ -38,7 +38,9 @@ const NOTE = `比べ方は、正解と比べるときにも、2 つの読みを�
 - イウ≠ユウ: 別とみなす。JSUT での chibi-yomi の公式の比べ方。
 - 厳しい: 長音もそろえず、書かれたカナの音のまま比べる。
 
-見逃した文は、名前だけの列のもの。`;
+見逃した文は、名前だけの列のもの。文の番号と、2 つの読みが一致した読み→正解の違う所だけを書く。文と正解の読みは、ここには写していない。
+JSUT の番号と正解は [jsut-label](https://github.com/sarulab-speech/jsut-label)（文の出典によって CC BY-SA 4.0、CC BY-SA 3.0、CC BY 2.0）、
+ITA は [ITA コーパス](https://github.com/mmorise/ita-corpus)（パブリックドメイン）のもの。`;
 
 /** 別のスレッドで `texts` を読む。JSUT と ITA を並べて読み、1 分ほどで終わらせる。 */
 const answersOf = (texts) => new Promise((resolve, reject) => {

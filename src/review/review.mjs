@@ -188,7 +188,7 @@ async function addWord(event) {
     input.dispatchEvent(new Event("input"));
   }
   const less = before - waiting();
-  tell(`「${word.value.trim()}」の読みを足しました。確認待ちは ${less > 0 ? `${less} 文減って` : less < 0 ? `${-less} 文増えて` : "減らず"}、あと ${waiting()} 文です。`);
+  tell(`「${word.value.trim()}」の読みを足しました。確認待ちは ${less > 0 ? `${less} 文減って` : less < 0 ? `${-less} 文増えて` : "減らず"}、あと ${waiting()} 文です。${answer.notice && `\n${answer.notice}`}`);
   wordForm.reset();
   word.focus();
 }

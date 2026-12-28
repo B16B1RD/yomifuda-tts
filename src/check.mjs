@@ -29,6 +29,8 @@ function settled(entry, words) {
 
 /** 書き手が決めた読み。まだ決め直していない行は、その前に決めたもの。 */
 const decisions = ({ by, text, reading, previous = [] }) => (by === "writer" ? [{ text, reading }] : previous);
+const sameDecision = ({ text, reading }) => JSON.stringify([text, reading]);
+const distinct = (decided) => Array.from(new Map(decided.map((row) => [sameDecision(row), row])).values());
 
 /**
  * 文ごとの、書き手が前に決めた読み。対応する行（`rows`）が無い文では、その文の代わりに外れた行のもの。同じ文の行があれば
@@ -53,11 +55,23 @@ function previousOf(sentences, entries, rows) {
   };
   return sentences.map(({ text }, i) => {
     if (rows[i]) return rows[i].previous;
-    const lost = (before.get(text) ?? between(i).filter((entry) => more(entry.text) > 0)).flatMap(decisions);
-    return Array.from(new Map(lost.map((row) => [JSON.stringify(row), row])).values());
+    return distinct((before.get(text) ?? between(i).filter((entry) => more(entry.text) > 0)).flatMap(decisions));
   });
 }
 
+/**
+ * 書き手が決めた読みのうち、新しい行のどれにも、決めた読みとしても `previous` としても残らなかったものの知らせ。無ければ空。
+ * 消した文や動かした文の読みがどの文のものかは、場所からは決めきれないので、引き継げなかったものは必ず見せる。
+ */
+function droppedNotice(before, after) {
+  const left = new Set(after.flatMap(decisions).map(sameDecision));
+  const dropped = distinct(before.flatMap(decisions)).filter((row) => !left.has(sameDecision(row)));
+  if (!dropped.length) return "";
+  return [`決めた読みのうち、次の ${dropped.length} 件は、文がページに無くなったので外しました。文を戻すか動かしたときは、この読みを使ってください。`,
+          ...dropped.map(({ text, reading }) => `${text}\n  ${reading || "（読まない）"}`)].join("\n");
+}
+
+/** `path` の読みのファイルを作り直す。外れた書き手の読みの知らせ（無ければ空）を返す。 */
 export async function check(path, { load = loadReaders, print = console.log } = {}) {
   // 同じ文は 1 度だけ読む。語の読みやルビが違えば、別の文として読む。
   const answers = new Map();
@@ -89,4 +103,7 @@ export async function check(path, { load = loadReaders, print = console.log } = 
   }
   print(pending.length ? `\n確認待ちの文の読みを決めてください: yomifuda review ${shown(page.page)}`
     : `\n確認待ちはありません。配るファイルを作れます: yomifuda publish ${shown(page.page)} <置き場>`);
+  const notice = droppedNotice(page.entries ?? [], entries);
+  if (notice) print(`\n${notice}`);
+  return notice;
 }

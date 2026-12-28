@@ -62,19 +62,21 @@ async function decide(path, { text, nth, reading: written }) {
   return { reading };
 }
 
-/** 語の読みを書き足し、その語のある文と確認待ちの文を読み直す。新しい state を返す。 */
+/** 語の読みを書き足し、その語のある文と確認待ちの文を読み直す。新しい state と、check の知らせを返す。 */
 async function addWord(path, { word: written, reading: kana }, load) {
   if (typeof written !== "string" || typeof kana !== "string") throw new Refused(400, "word・reading が要ります。");
   const word = written.normalize("NFKC").trim(), reading = tidy(kana);
   const error = wordError(word, reading);
   if (error) throw new Refused(422, error);
   await saveWord(await openPage(path), word, reading);
+  let notice;
   try {
-    await check(path, { load, print() {} });
+    // 画面を開いた後にページの文を消していれば、ここで、決めた読みが外れることがある。
+    notice = await check(path, { load, print() {} });
   } catch (failure) {
     throw new Refused(500, `語は足しましたが、読み直せませんでした。${failure.message}`);
   }
-  return state(path);
+  return { ...await state(path), notice };
 }
 
 /** 確認画面を出し、{ url, close } を返す。 */

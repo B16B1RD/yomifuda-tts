@@ -306,6 +306,21 @@ test("確認画面で語を選んで読みを足すと、読み直して確認�
   assert.ok(by === "agreed" && saved.startsWith("イ'チバエ/"), saved);
 });
 
+test("確認画面を開いた後に、決めた文をページから消して語を足すと、外れた読みを知らせる", async (t) => {
+  const { url, write } = await reviewed(t, { rows: [{ text: "人気のない道。", reading: "ヒトケ'ノ/ナ'イ/ミチ。", by: "writer" }] });
+  const page = await open(t, url);
+  const add = async (word, reading) => {
+    await page.getByLabel("語", { exact: true }).fill(word);
+    await page.getByLabel("読み", { exact: true }).fill(reading);
+    await page.getByLabel("読み", { exact: true }).press("Enter");
+    await page.getByText(`「${word}」の読みを足しました。`).waitFor();
+    return page.locator("#word .message").innerText();
+  };
+  assert.doesNotMatch(await add("市場", "イ'チバ"), /外しました|undefined/);
+  await write("<p>前の文。</p><p>市場へ行く。後の文。</p>");
+  assert.match(await add("道", "ミチ"), /次の 1 件は、.*外しました。.*\n人気のない道。\n *ヒトケ'ノ\/ナ'イ\/ミチ。$/);
+});
+
 test("確認画面で同じ文の 2 つ目を決めると、2 つ目の行だけが変わる", async (t) => {
   const { url, entries } = await reviewed(t, { article: "<p>市場へ行く。前の文。市場へ行く。</p>" });
   const page = await open(t, url);

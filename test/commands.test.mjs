@@ -82,7 +82,8 @@ test("語の読みを足すと、確認待ちの文と、違う読みで一致�
 
 test("語やルビを消したとき、アクセントだけを直したとき、短い読みがほかの所に当たるときも、一致した文を読み直す", async (t) => {
   const { dir, page, write, entries } = await site(t, "<p>心になる。</p>");
-  const known = { ...HEART, "信じる心。": ["シンジ'ル/{心:ココロ'}", "しんじる/こころ"], "信じるシン。": ["", "しんじる/しん"] };
+  const known = { ...HEART, "信じる心。": ["シンジ'ル/{心:ココロ'}", "しんじる/こころ"], "信じるシン。": ["", "しんじる/しん"],
+                  "市場。": ["{市場:イ'チバ}", "い'ちば"], "シジョー。": ["", "しじょー"] };
   const reads = async () => {
     await run(page, known);
     return (await entries()).map(({ reading, by }) => `${by} ${reading}`);
@@ -101,6 +102,11 @@ test("語やルビを消したとき、アクセントだけを直したとき�
   assert.deepEqual(await reads(), ["agreed シンジ'ル/ココロ'。"]);
   await words(dir, "心\tシン");
   assert.deepEqual(await reads(), ["agreed シンジ'ル/シン。"]);
+  // 語の途中で改行していても、その語とみなす。
+  await write("<p>市\n場。</p>");
+  assert.deepEqual(await reads(), ["agreed イ'チバ。"]);
+  await words(dir, "市場\tシジョー");
+  assert.deepEqual(await reads(), ["agreed シジョー。"]);
 });
 
 test("ルビの違う同じ文は、別々に読む", async (t) => {
@@ -142,15 +148,17 @@ test("書き手が決めた同じ文の数が変わり、どれか決められ�
 test("書き手が決めた文を直すと、2 つの読みが一致しても、前に決めた読みを添えて確認待ちにする", async (t) => {
   const { page, write, entries, save } = await site(t, "");
   const [first, next, market] = [agreed("前の文。", "マ'エ。"), agreed("次の文。", "ツギ'。"), writer("市場です。", "シジョーデス。")];
+  let output;
   const after = async (rows, article) => {
     await save(rows);
     await write(article);
-    await run(page, MARKET);
+    ({ output } = await run(page, MARKET));
     return (await entries()).map(({ text, by, previous }) => [text, by, ...(previous ?? []).map(({ reading }) => reading)]);
   };
   const lost = ["市場ですね。", "pending", "シジョーデス。"], front = ["前の文。", "agreed"], back = ["次の文。", "agreed"];
   assert.deepEqual(await after([first, market, next], "<p>前の文。市場ですね。次の文。</p>"), [front, lost, back]);
   assert.deepEqual((await entries())[1].previous, before("市場です。", "シジョーデス。"));
+  assert.match(output, /前に決めた読み（「市場です。」）\n +シジョーデス。/);
   // もう一度直しても、決めるまでは保つ。
   await write("<p>前の文。市場です。次の文。</p>");
   await run(page, MARKET);
@@ -169,10 +177,42 @@ test("書き手が決めた文を直すと、2 つの読みが一致しても、
   assert.deepEqual(await after([market, market], "<p>市場ですね。市場です。</p>"), [lost, ["市場です。", "writer"]]);
   // 決めた文を動かしただけなら、もとの所の新しい文には何も添えない。
   assert.deepEqual(await after([first, market, next], "<p>市場です。前の文。市場ですね。次の文。</p>"), [["市場です。", "writer"], front, ["市場ですね。", "agreed"], back]);
+  // 入れ替えた所でも、動いていない文を越えた先の読みは添えない。
+  assert.deepEqual(await after([first, next, agreed("終わり。", "オワリ。"), market], "<p>次の文。市場ですね。前の文。終わり。</p>"),
+                   [back, ["市場ですね。", "agreed"], front, ["終わり。", "agreed"]]);
   // ただ消したとき、離れた所に新しい文を足したとき、一致していた文を直したときは、何も添えない。
   assert.deepEqual(await after([first, market, next], "<p>前の文。次の文。市場ですね。</p>"), [front, back, ["市場ですね。", "agreed"]]);
   assert.deepEqual(await after([first, agreed("市場です。", "イ'チバデス。")], "<p>前の文。市場ですね。</p>"), [front, ["市場ですね。", "agreed"]]);
   assert.deepEqual(await after([first, market], "<p>前の文。市場ですね。市場です。</p>"), [front, ["市場ですね。", "agreed"], ["市場です。", "writer"]]);
+});
+
+test("どの文にも引き継げなかった書き手の読みは、確認待ちが無くても、文と読みを知らせる", async (t) => {
+  const { page, write, entries, save } = await site(t, "");
+  const [first, next, market] = [agreed("前の文。", "マ'エ。"), agreed("次の文。", "ツギ'。"), writer("市場です。", "シジョーデス。")];
+  const outputs = async (article) => {
+    await write(article);
+    return (await run(page, MARKET)).output;
+  };
+  const notice = /確認待ち 0\n[^]*\n決めた読みのうち、次の 1 件は、[^\n]*外しました。[^\n]*\n市場です。\n  シジョーデス。$/;
+  // 消して check し、戻して check する。戻したときは新しい文なので、知らせるのは消したときだけ。
+  await save([first, market, next, market]);
+  assert.match(await outputs("<p>前の文。次の文。</p>"), notice);
+  const restored = await outputs("<p>前の文。市場です。次の文。</p>");
+  assert.match(restored, /一致 1、確認待ち 0/);
+  assert.doesNotMatch(restored, /外しました/);
+  assert.deepEqual((await entries())[1], agreed("市場です。", "イ'チバデス。"));
+  // 隣の段落と入れ替えて、直す。
+  const rows = [first, market, next, agreed("終わり。", "オワリ。")];
+  await save(rows);
+  assert.match(await outputs("<p>前の文。</p><p>次の文。</p><p>市場ですね。</p><p>終わり。</p>"), notice);
+  // 決め直す前の文を消したときは、添えてあった読みを知らせる。
+  await save(rows.with(1, { text: "市場ですね。", by: "pending", candidates: IN_MARKET, previous: before("市場です。", "シジョーデス。") }));
+  assert.match(await outputs("<p>前の文。次の文。終わり。</p>"), notice);
+  // 読みが残っていれば、知らせない。動かしただけのとき、直した文に添えたとき、一致していた文を消したとき。
+  for (const article of ["<p>市場です。終わり。次の文。前の文。</p>", "<p>前の文。市場ですね。次の文。終わり。</p>", "<p>市場です。</p>"]) {
+    await save(rows);
+    assert.doesNotMatch(await outputs(article), /外しました/);
+  }
 });
 
 test("check が読んでいる間に review で決めた読みは、失わない", async (t) => {

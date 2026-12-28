@@ -37,6 +37,13 @@ test("デモの配信は、置き場の中のファイルだけを、動く種�
 });
 
 const PAGES = ["index", ...ARTICLES].map((name) => `${name}.html`);
+const LICENSE = "https://creativecommons.org/licenses/by/4.0/";
+// 記事ごとの、権利表示に要るもの。
+const RIGHTS = {
+  chawan: { says: [/寺田寅彦/, /保護期間が?満了/] },
+  kubernetes: { says: [/Abdelkoddous Lhajouji/, /Takuya Hashimoto/, /The Kubernetes Authors/], license: LICENSE },
+  opensource: { says: [/Open Source Guides authors/], license: LICENSE },
+};
 
 /** 偽の声で組み立てた公開物。{ paths, pages }。pages は、ページの名 -> document。 */
 async function built(t) {
@@ -76,5 +83,23 @@ test("公開物のページの参照は、サイトの下の道筋に置いて�
     }
     const needed = name === "index.html" ? ARTICLES.map((article) => `${article}.html`) : ["yomifuda/yomifuda.mjs", name.replace(".html", ".yomi.json")];
     assert.deepEqual(["article.css", ...needed].filter((path) => !reached.includes(path)), [], `${name} から参照していない`);
+  }
+});
+
+test("どのページにも、非公式の派生であることと、記事の権利表示がある", async (t) => {
+  const { pages } = await built(t);
+  const links = (element) => Array.from(element.querySelectorAll("a"), (a) => a.getAttribute("href"));
+  for (const [name, document] of pages) {
+    const footer = document.querySelector("footer");
+    assert.ok(footer, `${name} にフッターが無い`);
+    assert.match(footer.textContent, /非公式/, name);
+    assert.match(footer.textContent, /Simulacra Inc\./, name);
+    for (const url of ["https://github.com/simulacra-inc/chibi-tts", "https://github.com/B16B1RD/yomifuda-tts"]) assert.ok(links(footer).includes(url), `${name} のフッターに ${url} へのリンクが無い`);
+    // トップでは、その記事へのリンクのある項目に、権利表示がある。
+    const places = name === "index.html" ? ARTICLES.map((article) => [article, document.querySelector(`a[href="${article}.html"]`).closest("li")]) : [[name.replace(".html", ""), footer]];
+    for (const [article, place] of places) {
+      for (const pattern of RIGHTS[article].says) assert.match(place.textContent, pattern, `${name} の ${article}`);
+      if (RIGHTS[article].license) assert.ok(links(place).includes(RIGHTS[article].license), `${name} の ${article} に、CC BY 4.0 へのリンクが無い`);
+    }
   }
 });

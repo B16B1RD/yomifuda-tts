@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>読みの確認</title>
+<link rel="stylesheet" href="/review.css">
+<header>
+  <h1>読みの確認</h1>
+  <p id="title"></p>
+  <p id="count" role="status"></p>
+  <label><input type="checkbox" id="all"> すべての文を出す</label>
+  <details>
+    <summary>読みの書き方と、確かめ方</summary>
+    <p>カタカナで書きます。<code>'</code> は声が下がる所、<code>/</code> は句の境、<code>_</code> は休みで、最後に <code>。</code> <code>？</code> <code>！</code> のどれかを付けます。
+      伸ばす音は <code>ー</code> です（例: <code>キョ'ーワ/イ'ー_テ'ンキデス。</code>）。読まない文は空にします。</p>
+    <p>ここに出るのは、2 つの読み手の読みが食い違った文です。両方が同じ間違いをした文は出ません。「すべての文を出す」にすると、聴いて直せます。
+      前に読みを決めた文を直したときは、一致していても、前に決めた読みを添えて出します。</p>
+    <p>上の「語」の読みは、カナと <code>'</code> だけで書きます。<code>'</code> を付けなければ、声の下がる所は読み手に任せます。下がらずに平らに読ませるには、先頭に付けます（例: <code>'サクラ</code>）。
+      もう決めた文は、後から語の読みを足しても変わりません。</p>
+    <p>欄の中で Enter を押すと、その読みに決めて次へ進みます。Ctrl+Enter（Mac は ⌘+Enter）で、欄の読みを聴けます。</p>
+  </details>
+</header>
+<form id="word">
+  <label>語 <input name="word" autocomplete="off" spellcheck="false" required></label>
+  <label>読み <input name="reading" autocomplete="off" spellcheck="false" required placeholder="クバネ'ティス"></label>
+  <button type="submit">足して読み直す</button>
+  <p class="message" role="status">同じ語が何度も出るときは、語の読みを決めます。文の中の語を選ぶと、ここに入ります。</p>
+</form>
+<main id="list"></main>
+<script type="module" src="/review.mjs"></script>
+</html>

@@ -1,0 +1,38 @@
+:root { color-scheme: light dark; --line: light-dark(#d5d5d0, #45454a); --soft: light-dark(#5c5c58, #b0b0b5); --mark: light-dark(#ffe3a3, #6a4c00);
+  --error: light-dark(#a3210f, #ff9d8c); }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 46rem; padding: 1.5rem 1rem 6rem; font: 1rem/1.7 system-ui, sans-serif;
+  background: light-dark(#fff, #1c1c1f); color: light-dark(#1f1f1c, #ececee); }
+h1 { font-size: 1.25rem; margin: 0; }
+header p { margin: 0.25rem 0; }
+#title { color: var(--soft); }
+#count { font-weight: 600; }
+summary { cursor: pointer; }
+#word { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1rem; padding: 0.75rem 0;
+  background: light-dark(#fff, #1c1c1f); border-bottom: 1px solid var(--line); }
+#word label { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 10rem; min-width: 0; white-space: nowrap; }
+#word .message { flex: 1 1 100%; margin: 0; font-size: 0.875rem; white-space: pre-line; max-height: 12rem; overflow: auto; }
+@media (min-width: 40rem) {
+  #word { position: sticky; top: 0; z-index: 1; }
+  :root { scroll-padding-top: 9rem; }
+}
+#list form { margin-top: 1.25rem; }
+#list form + form { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
+.around { color: var(--soft); font-size: 0.875rem; margin: 0; }
+.text { font-size: 1.125rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
+.choice { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.375rem 0; }
+.choice > :is(label, div) { flex: 1; display: flex; gap: 0.5rem; align-items: baseline; min-width: 0; }
+.choice label { cursor: pointer; }
+.name { flex: 0 0 5.5rem; color: var(--soft); font-size: 0.875rem; }
+.choice > div .name { flex-basis: 7.3rem; } /* 選ぶ丸の分だけ広げて、候補とそろえる */
+.kana { overflow-wrap: anywhere; }
+.old { display: block; color: var(--soft); font-size: 0.875rem; }
+.kana mark { background: var(--mark); color: inherit; border-radius: 0.2em; }
+.edit { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+input:not([type="radio"], [type="checkbox"]) { flex: 1; min-width: 0; font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--soft); border-radius: 0.375rem; background: transparent; color: inherit; }
+.edit input:not([type="radio"]) { flex-basis: 100%; }
+button { font: inherit; padding: 0.375rem 1rem; border: 1px solid var(--soft); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; }
+button[type="submit"] { background: light-dark(#1f1f1c, #ececee); color: light-dark(#fff, #1c1c1f); border-color: transparent; }
+:focus-visible { outline: 2px solid light-dark(#1a5fb4, #8ab8f5); outline-offset: 2px; }
+.message { margin: 0.5rem 0 0; min-height: 1.7em; }
+.message.error { color: var(--error); }

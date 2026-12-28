@@ -1,0 +1,193 @@
+// <yomifuda-player for="article" readings="article.yomi.json" voice="mio" speed="1"></yomifuda-player>
+// 書き手が確かめた読みで、記事を読み上げる。押されるまでは、読みのファイルも声のモデルも取りに行かない。
+import { match, parse } from "./readings.mjs";
+import { collect } from "./text.mjs";
+import { bufferOf, Voice } from "./voice.mjs";
+
+const HIGHLIGHT = "yomifuda";
+// 読んでいる文の色。記事の要素は変えないので、文書全体のスタイルに足す。明暗どちらの地でも読める薄い色にする。
+const highlightStyle = new CSSStyleSheet();
+highlightStyle.replaceSync(`::highlight(${HIGHLIGHT}) { background-color: rgb(255 190 0 / 0.35); }`);
+
+const STYLE = `
+  :host { display: block; margin-block: 1em; font: inherit; color: inherit; }
+  :host([hidden]) { display: none; }
+  div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; }
+  button { font: inherit; color: inherit; background: transparent; cursor: pointer; min-height: 2.75em; padding: 0.4em 1.2em;
+    border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 0.5em; }
+  button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  button[aria-disabled="true"] { cursor: progress; opacity: 0.6; }
+  span { font-size: 0.875em; }
+  span:empty { display: none; }
+  #progress { font-variant-numeric: tabular-nums; }
+`;
+
+const LABELS = { idle: "読み上げる", loading: "準備中", playing: "一時停止", paused: "続きを読み上げる", ended: "もう一度読み上げる", failed: "もう一度試す" };
+
+class YomifudaPlayer extends HTMLElement {
+  #state = "idle";
+  // いまの読み上げ。止めたり失敗したりすると差し替わり、前の読み上げの続きは何もしない。
+  #run = null;
+  #button; #status; #progress; #skipped;
+
+  constructor() {
+    super();
+    const shadow = this.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>${STYLE}</style><div role="group" aria-label="記事の読み上げ"><button type="button"></button>`
+      + `<span id="status" role="status"></span><span id="progress"></span><span id="skipped"></span></div>`;
+    this.#button = shadow.querySelector("button");
+    [this.#status, this.#progress, this.#skipped] = shadow.querySelectorAll("span");
+    this.#button.addEventListener("click", () => this.#press());
+    this.#show("idle");
+  }
+
+  disconnectedCallback() {
+    this.#stop();
+    this.#show("idle");
+  }
+
+  #show(state, status = "") {
+    this.#state = state;
+    this.#button.textContent = LABELS[state];
+    this.#button.setAttribute("aria-disabled", String(state === "loading"));
+    this.#status.textContent = status;
+    if (state !== "playing" && state !== "paused") this.#progress.textContent = "";
+  }
+
+  #tell(name, detail) {
+    this.dispatchEvent(new CustomEvent(name, { detail }));
+  }
+
+  async #press() {
+    if (this.#state === "loading") return;
+    if (this.#state === "playing") {
+      this.#show("paused");
+      await this.#run.context.suspend();
+      this.#tell("paused");
+    } else if (this.#state === "paused") {
+      this.#show("playing");
+      await this.#run.context.resume();
+      this.#tell("playing");
+    } else {
+      this.#start();
+    }
+  }
+
+  #stop() {
+    this.#run?.voice?.close();
+    this.#run?.context.close();
+    this.#run = null;
+    CSS.highlights?.delete(HIGHLIGHT);
+  }
+
+  async #start() {
+    // 音を鳴らす許しは、押されたその場で作った AudioContext にだけ出る。
+    const run = { context: new AudioContext(), voice: null };
+    this.#run = run;
+    this.#show("loading", "読みを読み込んでいます");
+    this.#skipped.textContent = "";
+    try {
+      const queue = await this.#sentences();
+      if (run !== this.#run) return;
+      this.#status.textContent = "声を読み込んでいます";
+      run.voice = new Voice((fraction) => { this.#progress.textContent = `${Math.round(fraction * 100)}%`; });
+      const { voices } = await run.voice.load();
+      if (run !== this.#run) return;
+      const voice = this.getAttribute("voice") ?? voices[0];
+      if (!voices.includes(voice)) throw new Error(`voice="${voice}" という声はありません（${voices.join("、")}）`);
+      const speed = Number(this.getAttribute("speed") ?? 1);
+      if (!(speed > 0 && speed < Infinity)) throw new Error(`speed="${this.getAttribute("speed")}" は使えません。1 が普通の速さです`);
+      await this.#play(run, queue, { voice, speed });
+      if (run !== this.#run) return;
+      this.#stop();
+      this.#show("ended", "読み終わりました");
+      this.#tell("ended");
+    } catch (error) {
+      if (run !== this.#run) return;
+      this.#stop();
+      this.#show("failed", `読み上げられませんでした。${error.message}`);
+      console.error("yomifuda-tts:", error);
+    }
+  }
+
+  /** 読む文 { index, text, pieces, reading }。確かめられていない文は推測で読まずに除き、その数を示す。 */
+  async #sentences() {
+    const root = document.getElementById(this.getAttribute("for"));
+    if (!root) throw new Error(`for="${this.getAttribute("for")}" の要素がページにありません`);
+    const url = new URL(this.getAttribute("readings"), document.baseURI);
+    // 文章だけが新しく、読みのファイルが古いキャッシュのまま、という食い違いを防ぐ。
+    const response = await fetch(url, { cache: "no-cache" });
+    if (!response.ok) throw new Error(`読みのファイルを読み込めません（${response.status}）`);
+    const entries = parse(await response.text());
+    const sentences = collect(root);
+    const rows = match(sentences, entries);
+    const skipped = sentences.filter((_, i) => rows[i]?.reading === undefined);
+    if (skipped.length) {
+      this.#skipped.textContent = `読みを確かめていない ${skipped.length} 文は飛ばします`;
+      console.warn(`yomifuda-tts: 読みを確かめていないので飛ばす文\n${skipped.map(({ text }) => text).join("\n")}`);
+    }
+    const queue = sentences.map((sentence, index) => ({ ...sentence, index, reading: rows[index]?.reading })).filter(({ reading }) => reading);
+    if (!queue.length) throw new Error("読みを確かめた文がありません");
+    return queue;
+  }
+
+  async #play(run, queue, options) {
+    const { context, voice } = run;
+    const sounds = [];
+    // 読んでいる文の 2 つ先まで作っておく。失敗は、その文の番が来たときに受け取る。
+    const make = (until) => {
+      while (sounds.length < Math.min(until, queue.length)) {
+        const sound = voice.say(queue[sounds.length].reading, options);
+        sound.catch(() => {});
+        sounds.push(sound);
+      }
+    };
+    let end = 0, before = null;
+    for (const [i, sentence] of queue.entries()) {
+      make(i + 2);
+      const source = new AudioBufferSourceNode(context, { buffer: bufferOf(context, await sounds[i]) });
+      if (run !== this.#run) return;
+      sounds[i] = null;
+      source.connect(context.destination);
+      const start = Math.max(end, context.currentTime + 0.02);
+      source.start(start);
+      end = start + source.buffer.duration;
+      const finished = new Promise((resolve) => { source.onended = resolve; });
+      await before;
+      if (run !== this.#run) return;
+      if (i === 0) {
+        this.#show("playing");
+        this.#tell("playing");
+      }
+      this.#progress.textContent = `${i + 1} / ${queue.length} 文`;
+      this.#mark(sentence);
+      this.#tell("sentence", { index: sentence.index, text: sentence.text });
+      before = finished;
+    }
+    await before;
+  }
+
+  /** 読んでいる文に色を付け、画面の外なら見える所へ送る。 */
+  #mark({ pieces }) {
+    const ranges = pieces.map(({ node, start, end }) => {
+      const range = new Range();
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      return range;
+    });
+    if (CSS.highlights) {
+      if (!document.adoptedStyleSheets.includes(highlightStyle)) document.adoptedStyleSheets.push(highlightStyle);
+      CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges));
+    }
+    const boxes = ranges.map((range) => range.getBoundingClientRect());
+    const top = Math.min(...boxes.map((box) => box.top)), bottom = Math.max(...boxes.map((box) => box.bottom));
+    if (top >= 0 && bottom <= innerHeight) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // 画面より長い文は、頭が見えるようにする。
+    const target = Math.min((top + bottom - innerHeight) / 2, top - innerHeight / 8);
+    scrollBy({ top: target, behavior: still ? "instant" : "smooth" });
+  }
+}
+
+customElements.define("yomifuda-player", YomifudaPlayer);

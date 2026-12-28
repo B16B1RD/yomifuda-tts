@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; --ground: light-dark(#fdfcf9, #191a1c); --ink: light-dark(#22211e, #e6e4df); --soft: light-dark(#625f58, #a9a69f);
+  --line: light-dark(#dedad0, #3a3b3e); --link: light-dark(#175a9c, #8fbdf0); --code: light-dark(#f0ede4, #27282b); }
+* { box-sizing: border-box; }
+body { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; background: var(--ground); color: var(--ink);
+  font: 1.0625rem/1.9 "Hiragino Sans", "Noto Sans JP", "Yu Gothic Medium", system-ui, sans-serif; line-break: strict; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
+h1 { font-size: 1.625rem; margin: 1rem 0 1.5rem; }
+h2 { font-size: 1.3125rem; margin: 3rem 0 0.75rem; }
+h3 { font-size: 1.0625rem; margin: 2rem 0 0.5rem; }
+p, ul, ol { margin: 0 0 1.25rem; }
+ul, ol { padding-inline-start: 1.5rem; }
+li { margin-block: 0.5rem; }
+a { color: var(--link); text-underline-offset: 0.2em; }
+code { background: var(--code); border-radius: 0.25em; padding: 0.1em 0.35em; font: 0.9em ui-monospace, Menlo, Consolas, monospace; }
+rt { font-size: 0.55em; }
+aside { margin: 1.5rem 0; padding: 0.25rem 1.25rem; border-inline-start: 3px solid var(--line); }
+.credit, footer { color: var(--soft); font-size: 0.875rem; }
+footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+/* 長い記事の途中でも、止めたり続けたりできるようにする。 */
+yomifuda-player { position: sticky; top: 0; z-index: 1; padding-block: 0.625rem; background: var(--ground); border-bottom: 1px solid var(--line); }
+.articles { list-style: none; padding: 0; }
+.articles li { margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--line); }
+.articles a { font-size: 1.125rem; font-weight: 600; }
+.articles p { margin: 0.25rem 0 0; color: var(--soft); font-size: 0.9375rem; }

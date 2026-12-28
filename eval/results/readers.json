@@ -1,0 +1,483 @@
+[
+  {
+    "name": "JSUT",
+    "scores": {
+      "iu": {
+        "sentences": 1000,
+        "wrong": 141,
+        "found": 112,
+        "pending": 119,
+        "onlyMecari": 85,
+        "onlyYomi": 7,
+        "neither": 27,
+        "mecariWrong": 63,
+        "missed": [
+          {
+            "id": "BASIC5000_0024",
+            "difference": "ティ→チ"
+          },
+          {
+            "id": "BASIC5000_0053",
+            "difference": "デ→ディ"
+          },
+          {
+            "id": "BASIC5000_0314",
+            "difference": "ガ→ガコ、クニ→ク"
+          },
+          {
+            "id": "BASIC5000_1016",
+            "difference": "イ→ヨ"
+          },
+          {
+            "id": "BASIC5000_1397",
+            "difference": "オ→オッ"
+          },
+          {
+            "id": "BASIC5000_1959",
+            "difference": "テエ→ノオ"
+          },
+          {
+            "id": "BASIC5000_2464",
+            "difference": "シチ→ナナ"
+          },
+          {
+            "id": "BASIC5000_2853",
+            "difference": "カネ→トモ"
+          },
+          {
+            "id": "BASIC5000_2997",
+            "difference": "サク→シガラミ、サク→シガラミ"
+          },
+          {
+            "id": "BASIC5000_3060",
+            "difference": "ヒイ→ヒ"
+          },
+          {
+            "id": "BASIC5000_3157",
+            "difference": "ガ→ガワ、ラワ→ラ"
+          },
+          {
+            "id": "BASIC5000_3221",
+            "difference": "ダ→タ"
+          },
+          {
+            "id": "BASIC5000_3234",
+            "difference": "ヨル→ユウ"
+          },
+          {
+            "id": "BASIC5000_3339",
+            "difference": "ウ→ン"
+          },
+          {
+            "id": "BASIC5000_3370",
+            "difference": "プ→ブ"
+          },
+          {
+            "id": "BASIC5000_3442",
+            "difference": "イトリ→イ"
+          },
+          {
+            "id": "BASIC5000_3480",
+            "difference": "ダイ→リョク"
+          },
+          {
+            "id": "BASIC5000_3548",
+            "difference": "テ→テイ"
+          },
+          {
+            "id": "BASIC5000_3605",
+            "difference": "ナンジュウ→イクエ"
+          },
+          {
+            "id": "BASIC5000_3632",
+            "difference": "ブ→モ、ブ→モ"
+          },
+          {
+            "id": "BASIC5000_3639",
+            "difference": "フネ→セン"
+          },
+          {
+            "id": "BASIC5000_3716",
+            "difference": "リ→リト、スト→ス"
+          },
+          {
+            "id": "BASIC5000_3859",
+            "difference": "ショク→チョオ"
+          },
+          {
+            "id": "BASIC5000_3978",
+            "difference": "ム→シャ"
+          },
+          {
+            "id": "BASIC5000_4116",
+            "difference": "ト→ニ"
+          },
+          {
+            "id": "BASIC5000_4291",
+            "difference": "シ→シュ"
+          },
+          {
+            "id": "BASIC5000_4457",
+            "difference": "ブン→ブ、ム→ツ"
+          },
+          {
+            "id": "BASIC5000_4810",
+            "difference": "サリ→サ"
+          },
+          {
+            "id": "BASIC5000_4855",
+            "difference": "ブキミ→フシギ"
+          }
+        ]
+      },
+      "apart": {
+        "sentences": 1000,
+        "wrong": 169,
+        "found": 137,
+        "pending": 143,
+        "onlyMecari": 109,
+        "onlyYomi": 6,
+        "neither": 28,
+        "mecariWrong": 66,
+        "missed": [
+          {
+            "id": "BASIC5000_0024",
+            "difference": "ティ→チ"
+          },
+          {
+            "id": "BASIC5000_0053",
+            "difference": "デ→ディ"
+          },
+          {
+            "id": "BASIC5000_0314",
+            "difference": "ガ→ガコ、クニ→ク"
+          },
+          {
+            "id": "BASIC5000_1016",
+            "difference": "イ→ヨ"
+          },
+          {
+            "id": "BASIC5000_1289",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_1397",
+            "difference": "オ→オッ"
+          },
+          {
+            "id": "BASIC5000_1959",
+            "difference": "テエ→ノオ"
+          },
+          {
+            "id": "BASIC5000_2464",
+            "difference": "シチ→ナナ"
+          },
+          {
+            "id": "BASIC5000_2615",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_2853",
+            "difference": "カネ→トモ"
+          },
+          {
+            "id": "BASIC5000_2997",
+            "difference": "サク→シガラミ、サク→シガラミ"
+          },
+          {
+            "id": "BASIC5000_3060",
+            "difference": "ヒイ→ヒ"
+          },
+          {
+            "id": "BASIC5000_3139",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_3157",
+            "difference": "ガ→ガワ、ラワ→ラ"
+          },
+          {
+            "id": "BASIC5000_3221",
+            "difference": "ダ→タ"
+          },
+          {
+            "id": "BASIC5000_3234",
+            "difference": "ヨル→ユウ"
+          },
+          {
+            "id": "BASIC5000_3339",
+            "difference": "ウ→ン"
+          },
+          {
+            "id": "BASIC5000_3370",
+            "difference": "プ→ブ"
+          },
+          {
+            "id": "BASIC5000_3442",
+            "difference": "イトリ→イ"
+          },
+          {
+            "id": "BASIC5000_3480",
+            "difference": "ダイ→リョク"
+          },
+          {
+            "id": "BASIC5000_3548",
+            "difference": "テ→テイ"
+          },
+          {
+            "id": "BASIC5000_3605",
+            "difference": "ナンジュウ→イクエ"
+          },
+          {
+            "id": "BASIC5000_3632",
+            "difference": "ブ→モ、ブ→モ"
+          },
+          {
+            "id": "BASIC5000_3639",
+            "difference": "フネ→セン"
+          },
+          {
+            "id": "BASIC5000_3716",
+            "difference": "リ→リト、スト→ス"
+          },
+          {
+            "id": "BASIC5000_3859",
+            "difference": "ショク→チョオ"
+          },
+          {
+            "id": "BASIC5000_3978",
+            "difference": "ム→シャ"
+          },
+          {
+            "id": "BASIC5000_4116",
+            "difference": "ト→ニ"
+          },
+          {
+            "id": "BASIC5000_4291",
+            "difference": "シ→シュ"
+          },
+          {
+            "id": "BASIC5000_4457",
+            "difference": "ブン→ブ、ム→ツ"
+          },
+          {
+            "id": "BASIC5000_4810",
+            "difference": "サリ→サ"
+          },
+          {
+            "id": "BASIC5000_4855",
+            "difference": "ブキミ→フシギ"
+          }
+        ]
+      },
+      "strict": {
+        "sentences": 1000,
+        "wrong": 184,
+        "found": 146,
+        "pending": 154,
+        "onlyMecari": 115,
+        "onlyYomi": 8,
+        "neither": 31,
+        "mecariWrong": 77,
+        "missed": [
+          {
+            "id": "BASIC5000_0024",
+            "difference": "ティ→チ"
+          },
+          {
+            "id": "BASIC5000_0040",
+            "difference": "エ→イ"
+          },
+          {
+            "id": "BASIC5000_0053",
+            "difference": "デ→ディ"
+          },
+          {
+            "id": "BASIC5000_0314",
+            "difference": "ガ→ガコ、クニ→ク"
+          },
+          {
+            "id": "BASIC5000_1016",
+            "difference": "イ→ヨ"
+          },
+          {
+            "id": "BASIC5000_1289",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_1397",
+            "difference": "オ→オッ"
+          },
+          {
+            "id": "BASIC5000_1959",
+            "difference": "テエ→ノオ"
+          },
+          {
+            "id": "BASIC5000_2464",
+            "difference": "シチ→ナナ"
+          },
+          {
+            "id": "BASIC5000_2615",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_2853",
+            "difference": "カネ→トモ"
+          },
+          {
+            "id": "BASIC5000_2997",
+            "difference": "サク→シガラミ、サク→シガラミ"
+          },
+          {
+            "id": "BASIC5000_3033",
+            "difference": "ウ→オ"
+          },
+          {
+            "id": "BASIC5000_3060",
+            "difference": "ヒイ→ヒ"
+          },
+          {
+            "id": "BASIC5000_3139",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "BASIC5000_3157",
+            "difference": "ガ→ガワ、ラワ→ラ"
+          },
+          {
+            "id": "BASIC5000_3221",
+            "difference": "ダ→タ"
+          },
+          {
+            "id": "BASIC5000_3234",
+            "difference": "ヨル→ユウ"
+          },
+          {
+            "id": "BASIC5000_3339",
+            "difference": "ウ→ン"
+          },
+          {
+            "id": "BASIC5000_3370",
+            "difference": "プ→ブ"
+          },
+          {
+            "id": "BASIC5000_3442",
+            "difference": "イトリ→イ"
+          },
+          {
+            "id": "BASIC5000_3480",
+            "difference": "ダイ→リョク"
+          },
+          {
+            "id": "BASIC5000_3548",
+            "difference": "テ→テイ"
+          },
+          {
+            "id": "BASIC5000_3605",
+            "difference": "ナンジュウ→イクエ"
+          },
+          {
+            "id": "BASIC5000_3632",
+            "difference": "ブ→モ、ブ→モ"
+          },
+          {
+            "id": "BASIC5000_3639",
+            "difference": "フネ→セン"
+          },
+          {
+            "id": "BASIC5000_3716",
+            "difference": "リ→リト、スト→ス"
+          },
+          {
+            "id": "BASIC5000_3859",
+            "difference": "ショク→チョオ"
+          },
+          {
+            "id": "BASIC5000_3978",
+            "difference": "ム→シャ"
+          },
+          {
+            "id": "BASIC5000_4116",
+            "difference": "ト→ニ"
+          },
+          {
+            "id": "BASIC5000_4291",
+            "difference": "シ→シュ"
+          },
+          {
+            "id": "BASIC5000_4293",
+            "difference": "エ→イ、エ→イ"
+          },
+          {
+            "id": "BASIC5000_4340",
+            "difference": "エ→イ"
+          },
+          {
+            "id": "BASIC5000_4457",
+            "difference": "ブン→ブ、ム→ツ"
+          },
+          {
+            "id": "BASIC5000_4528",
+            "difference": "エ→イ"
+          },
+          {
+            "id": "BASIC5000_4810",
+            "difference": "サリ→サ"
+          },
+          {
+            "id": "BASIC5000_4855",
+            "difference": "ブキミ→フシギ"
+          },
+          {
+            "id": "BASIC5000_4983",
+            "difference": "エ→イ"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ITA",
+    "scores": {
+      "iu": {
+        "sentences": 424,
+        "wrong": 40,
+        "found": 40,
+        "pending": 52,
+        "onlyMecari": 40,
+        "onlyYomi": 12,
+        "neither": 0,
+        "mecariWrong": 12,
+        "missed": []
+      },
+      "strict": {
+        "sentences": 424,
+        "wrong": 60,
+        "found": 56,
+        "pending": 72,
+        "onlyMecari": 56,
+        "onlyYomi": 16,
+        "neither": 0,
+        "mecariWrong": 20,
+        "missed": [
+          {
+            "id": "EMOTION100_012",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "RECITATION324_015",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "RECITATION324_160",
+            "difference": "イ→ユ"
+          },
+          {
+            "id": "RECITATION324_322",
+            "difference": "イ→ユ"
+          }
+        ]
+      }
+    }
+  }
+]

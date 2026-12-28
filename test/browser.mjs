@@ -217,8 +217,10 @@ const hear = (page) => page.evaluate(() => {
   // 音声のスレッドで聴く。画面のスレッドで聴くと、混んだときに聴きもらして、鳴り続けた 1 文が 2 つに割れて残る。
   const EAR = `registerProcessor("ear", class extends AudioWorkletProcessor {
     process([[samples]]) {
+      // 何も鳴っていない間も知らせる。同じ文を同じ声で鳴らし直したとき、2 つに分かれて残る。
+      if (!samples) this.port.postMessage({ level: 0, seconds: 0 });
       // 音の境目を含む分は、どの音か決められないので数えない。
-      if (samples) this.port.postMessage({ level: samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null, seconds: samples.length / sampleRate });
+      else this.port.postMessage({ level: samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null, seconds: samples.length / sampleRate });
       return true;
     }
   });`;
@@ -267,7 +269,7 @@ async function telling(t) {
   return { page, requests };
 }
 
-test("読み上げの途中で声や高さを変えると、いまの文の頭から新しい声で読み、前の声はもう鳴らない", async (t) => {
+test("読み上げの途中で声や速さや高さを変えると、いまの文の頭から新しい声で読み、前の声はもう鳴らない。変えなかったものは保つ", async (t) => {
   const { page, requests } = await telling(t);
   await set(page, ["speed", "1.5"]);
   await page.getByRole("button").click();
@@ -277,28 +279,31 @@ test("読み上げの途中で声や高さを変えると、いまの文の頭�
   assert.deepEqual(await shown(page), ["今日は晴れ。", "2 / 4 文"]);
   await until(page, TOLD[2]);
   assert.deepEqual(await shown(page), ["東へ行く。", "3 / 4 文"]);
+  await page.waitForTimeout(150);
+  await set(page, ["speed", "0.8"]);
+  assert.deepEqual(await shown(page), ["東へ行く。", "3 / 4 文"]);
   // 最後の文でも変えられる。
   await until(page, TOLD[3]);
   await page.waitForTimeout(150);
   await set(page, ["pitch", "0.8"]);
   assert.deepEqual(await shown(page), ["終わり。", "4 / 4 文"]);
   await until(page, "ended");
-  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ["yamato", 1, true], ["yamato", 2, true], ["yamato", 3, false], ["低い yamato", 3, true]]);
-  // 作り直すのは、いまの文から後だけ。速さは変わらない。
-  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "mio", 1.5, 1), ...asks("キヒオ", "yamato", 1.5, 1), ...asks("オ", "yamato", 1.5, 0.8)]);
+  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ["yamato", 1, true], ["yamato", 2, false], ["yamato", 2, true], ["yamato", 3, false], ["低い yamato", 3, true]]);
+  // 作り直すのは、いまの文から後だけ。
+  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "mio", 1.5, 1), ...asks("キヒオ", "yamato", 1.5, 1), ...asks("ヒオ", "yamato", 0.8, 1), ...asks("オ", "yamato", 0.8, 0.8)]);
   assert.deepEqual(await events(page), ["playing", ...TOLD, "ended"]);
   // 声のモデルを動かす worker は、1 つを使い続ける。
   assert.equal(requests.filter((path) => path.endsWith("/worker.mjs")).length, 1);
 });
 
-test("一時停止中に声と高さを変えても止まったままで、続きは、いまの文の頭から新しい声で読む", async (t) => {
+test("一時停止中に声と速さと高さを変えても止まったままで、続きは、いまの文の頭から新しい声で読む", async (t) => {
   const { page } = await telling(t);
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await page.waitForTimeout(150);
   await page.getByRole("button").click();
   await until(page, "paused");
-  await set(page, ["voice", "yamato"], ["pitch", "0.8"]);
+  await set(page, ["voice", "yamato"], ["speed", "1.2"], ["pitch", "0.8"]);
   await page.waitForTimeout(900);
   assert.equal(await page.getByRole("button").textContent(), "続きを読み上げる");
   assert.deepEqual(await events(page), ["playing", TOLD[0], TOLD[1], "paused"]);
@@ -306,6 +311,7 @@ test("一時停止中に声と高さを変えても止まったままで、続�
   await page.getByRole("button").click();
   await until(page, "ended");
   assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("低い yamato", 1)]);
+  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "mio", 1, 1), ...asks("キヒオ", "yamato", 1.2, 0.8)]);
 });
 
 test("止まっているときと準備中に声を変えると、次に読み始めるときの声になる。押すまでは何も取りに行かない", async (t) => {
@@ -316,19 +322,21 @@ test("止まっているときと準備中に声を変えると、次に読み�
   await page.waitForTimeout(300);
   assert.equal(requests.length, opened);
   assert.equal(await page.getByRole("button").textContent(), "読み上げる");
-  // 準備中に 4 度変える。押した直後、声のモデルの読み込み中、読み込みが済んで速さを読んだ直後、初めの文の声を作っている間。
+  // 準備中に 4 度変える。押した直後、声のモデルの読み込み中、読み込みが済んで声を読む直前、初めの文の声を作っている間。
   await page.evaluate(() => {
     const player = document.querySelector("yomifuda-player"), button = player.shadowRoot.querySelector("button"), { postMessage } = Worker.prototype, { getAttribute } = player;
     globalThis.changed = [];
     const change = (voice) => { changed.push(button.textContent); player.setAttribute("voice", voice); };
     player.getAttribute = function (name) {
-      if (name === "speed") queueMicrotask(() => change("mio"));
+      if (name === "voice") {
+        delete player.getAttribute;
+        change("mio");
+      }
       return getAttribute.call(this, name);
     };
     Worker.prototype.postMessage = function (message, ...rest) {
       if (message.type === "load") change("yamato");
       if (message.type === "say") {
-        delete player.getAttribute;
         setTimeout(change, 10, "yamato");
         Worker.prototype.postMessage = postMessage;
       }
@@ -355,7 +363,7 @@ test("止まっているときと準備中に声を変えると、次に読み�
   assert.deepEqual(await heard(page), whole("mio"));
 });
 
-test("続けて何度声や高さを変えても、最後の声だけで、どの文も 1 度ずつ終わりまで読む", async (t) => {
+test("続けて何度声や速さや高さを変えても、最後の声だけで、どの文も 1 度ずつ終わりまで読む", async (t) => {
   const { page } = await telling(t);
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
@@ -376,9 +384,9 @@ test("続けて何度声や高さを変えても、最後の声だけで、ど�
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await page.evaluate(() => { asked.length = 0; });
-  await set(page, ["pitch", "1.2"], ["voice", "mio"], ["pitch", "1.1"], ["pitch", "1"], ["voice", "yamato"], ["pitch", "0.9"], ["voice", "mio"], ["pitch", "0.8"]);
+  await set(page, ["pitch", "1.2"], ["voice", "mio"], ["speed", "1.2"], ["pitch", "1.1"], ["pitch", "1"], ["voice", "yamato"], ["speed", "0.9"], ["pitch", "0.9"], ["voice", "mio"], ["pitch", "0.8"]);
   await until(page, "ended");
-  assert.deepEqual(await page.evaluate(() => asked), asks("キヒオ", "mio", 1, 0.8));
+  assert.deepEqual(await page.evaluate(() => asked), asks("キヒオ", "mio", 0.9, 0.8));
 
   // 間をあけて変えても、前に頼んだ音を待つ間に差し替わった分は頼まない。待たないと、変えるたびに 2 文ずつ頼んでしまう。
   await page.evaluate(() => { events.length = 0; });
@@ -394,17 +402,17 @@ test("続けて何度声や高さを変えても、最後の声だけで、ど�
   }, pitches);
   await until(page, "ended");
   const all = await page.evaluate(() => asked);
-  assert.deepEqual(all.slice(-3), asks("キヒオ", "mio", 1, 0.9));
+  assert.deepEqual(all.slice(-3), asks("キヒオ", "mio", 0.9, 0.9));
   assert.ok(all.length <= pitches.length * 1.5, `${pitches.length} 回変えて、${all.length} 文を頼んだ`);
 });
 
-test("同じ声と高さを入れ直しても、読み直さない。無い声にすると、理由を出して止まる", async (t) => {
+test("同じ声と速さと高さを入れ直しても、読み直さない。無い声にすると、理由を出して止まる", async (t) => {
   const { page } = await telling(t);
-  await set(page, ["pitch", "1"]);
+  await set(page, ["speed", "1"], ["pitch", "1"]);
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await page.waitForTimeout(150);
-  await set(page, ["voice", "mio"], ["pitch", "1"]);
+  await set(page, ["voice", "mio"], ["speed", "1"], ["pitch", "1"]);
   await until(page, "ended");
   assert.deepEqual(await heard(page), whole("mio"));
 

@@ -19,7 +19,7 @@ let playwright;
 try {
   playwright = createRequire(import.meta.url)("playwright");
 } catch {
-  console.error("Playwright が無いので、ブラウザのテストを流せません。npm install --no-save playwright && npx playwright install chromium の後、もう一度実行してください。");
+  console.error("Playwright が無いので、ブラウザーのテストを流せません。npm install --no-save playwright && npx playwright install chromium の後、もう一度実行してください。");
   process.exit(2);
 }
 
@@ -85,7 +85,7 @@ async function open(t, url, options = {}) {
   // ページの中で受け止められなかったエラーは、そのテストの失敗にする。
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   page.warnings = [];
-  // サーバーに届いたものではなく、ブラウザが出したものを数える。よそへの要求も、失敗した要求も入る。
+  // サーバーに届いたものではなく、ブラウザーが出したものを数える。よそへの要求も、失敗した要求も入る。
   page.requests = [];
   context.on("request", (request) => page.requests.push(request.url()));
   page.on("console", (message) => { if (message.type() === "warning") page.warnings.push(message.text()); });
@@ -486,7 +486,7 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
     const apart = (a, b) => a.x + a.width <= b.x || a.y + a.height <= b.y;
     assert.ok(boxes.every((box, i) => boxes.slice(i + 1).every((next) => apart(box, next))), `${name} のボタンと欄が重なる`);
 
-    // 欄の値をブラウザが戻しても戻さなくても、欄と声はそろっている。
+    // 欄の値をブラウザーが戻しても戻さなくても、欄と声はそろっている。
     const agree = async () => assert.deepEqual(await given(), await chosen(), name);
     await page.reload();
     await agree();
@@ -499,7 +499,7 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
   }
 });
 
-// 画面の幅、高さ、ブラウザの文字の大きさ、そのとき上に残すか。
+// 画面の幅、高さ、ブラウザーの文字の大きさ、そのとき上に残すか。
 // ここに無い大きさでは、失敗したときの帯が 4 割を超えることがある（390x844 で文字 150% なら 47%）。
 const SCREENS = [[360, 640, 100, true], [320, 640, 100, true], [390, 844, 100, true], [844, 390, 100, true], [1280, 800, 100, true], [1280, 800, 200, true],
   [320, 568, 100, true], [375, 553, 100, true], [640, 360, 100, true],
@@ -578,7 +578,7 @@ test("読みのファイルが無い、確かめた文が無い、声の名前�
   await until(other, "ended");
 });
 
-test("ブラウザでも Node でも、同じ文に切れる", async (t) => {
+test("ブラウザーでも Node でも、同じ文に切れる", async (t) => {
   const { url, page: file } = await serve(t);
   const page = await open(t, url);
   const inBrowser = await page.evaluate(async () => (await import("/yomifuda/text.mjs")).collect(document.getElementById("article")).map(({ text }) => text));
@@ -772,4 +772,4 @@ test("明るい地でも暗い地でも、画面を写せる", async (t) => {
   }
 });
 
-describe("ブラウザ", { concurrency: 6 }, () => { for (const given of tests) it(...given); });
+describe("ブラウザー", { concurrency: 6 }, () => { for (const given of tests) it(...given); });

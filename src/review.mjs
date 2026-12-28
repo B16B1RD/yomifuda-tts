@@ -132,6 +132,6 @@ export async function review(path, { voice = voiceModel, load = loadReaders, pri
   const { port } = server.address();
   hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   const url = `http://127.0.0.1:${port}/`;
-  print(`確認画面: ${url}\nブラウザで開いてください。終わったら Ctrl+C で止めます。`);
+  print(`確認画面: ${url}\nブラウザーで開いてください。終わったら Ctrl+C で止めます。`);
   return { url, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
 }

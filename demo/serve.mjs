@@ -53,7 +53,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { values } = parseArgs({ options: { port: { type: "string", default: "0" } } });
     if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) throw new Failure(`--port ${values.port} は使えません。0 から 65535 の番号にしてください。`);
     const { url } = await serve({ port: Number(values.port) });
-    console.log(`デモ: ${url}\nブラウザで開いてください。終わったら Ctrl+C で止めます。`);
+    console.log(`デモ: ${url}\nブラウザーで開いてください。終わったら Ctrl+C で止めます。`);
   } catch (error) {
     console.error(error.code === "EADDRINUSE" ? "その番号は、ほかで使われています。--port を外すと、空いている番号を使います。" : error.message);
     process.exitCode = 2;

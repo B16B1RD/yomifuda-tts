@@ -6,7 +6,7 @@ import { request } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { voiceModel } from "../src/models.mjs";
+import { ensure, voiceModel } from "../src/models.mjs";
 import { check } from "../src/check.mjs";
 import { publish, VOICE_PATH } from "../src/publish.mjs";
 import { review } from "../src/review.mjs";
@@ -426,24 +426,42 @@ test("review は、読者と同じファイルを、動く種類で配る", asyn
   assert.equal((await ask(`${url}yomifuda/..%2f..%2fpackage.json`)).status, 404);
 });
 
-test("モデルを取れなかったときも、途中で切れたときも、書きかけを残さない", async (t) => {
-  const dir = await temporary(t), { fetch } = globalThis, { XDG_CACHE_HOME } = process.env;
+/** モデルの置き場を、空の一時ディレクトリに替える。モデルを取る知らせは黙らせる。 */
+async function emptyCache(t) {
+  const dir = await temporary(t), { XDG_CACHE_HOME } = process.env;
   t.after(() => {
-    globalThis.fetch = fetch;
     if (XDG_CACHE_HOME === undefined) delete process.env.XDG_CACHE_HOME;
     else process.env.XDG_CACHE_HOME = XDG_CACHE_HOME;
   });
   process.env.XDG_CACHE_HOME = dir;
   t.mock.method(console, "error", () => {});
+  return dir;
+}
+
+const filesIn = async (dir) => (await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => name);
+
+test("モデルを取れなかったときも、途中で切れたときも、書きかけを残さない", async (t) => {
+  const dir = await emptyCache(t), { fetch } = globalThis;
+  t.after(() => { globalThis.fetch = fetch; });
   for (const response of [() => new Response("", { status: 503 }), () => new Response("途中まで")]) {
     globalThis.fetch = async () => response();
     await assert.rejects(voiceModel(), /モデルを取れませんでした.*chibi-tts-int4\.gguf/);
-    assert.deepEqual((await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()), []);
+    assert.deepEqual(await filesIn(dir), []);
   }
   const file = join(dir, "yomifuda-tts", VOICE_PATH);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, "壊れたファイル");
   await assert.rejects(voiceModel(), /壊れています/);
+});
+
+test("同じプロセスで同じモデルを同時に取っても、どれも成功し、書きかけを残さない", async (t) => {
+  const dir = await emptyCache(t), bytes = Buffer.alloc(3e6, "重み");
+  const model = { path: join("fake", "model.gguf"), size: bytes.length, get: async () => bytes };
+  const results = await Promise.allSettled([ensure(model), ensure(model), ensure(model)]);
+  const file = join(dir, "yomifuda-tts", "models", model.path);
+  assert.deepEqual(results, results.map(() => ({ status: "fulfilled", value: file })));
+  assert.ok(bytes.equals(await readFile(file)));
+  assert.deepEqual(await filesIn(dir), ["model.gguf"]);
 });
 
 const cli = (...args) => new Promise((resolve) => {

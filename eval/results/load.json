@@ -1,0 +1,436 @@
+{
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz、4 コア、Chromium 159.0.8154.112",
+  "articles": [
+    {
+      "name": "chawan",
+      "first": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 15266
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 30214
+          },
+          "声のモデル": {
+            "count": 1,
+            "bytes": 3100096
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.1880999999998603,
+        "sentences": 4,
+        "sounds": [
+          {
+            "when": 0.18253968253968253,
+            "seconds": 1.088,
+            "loudness": 0.1783683624054042
+          },
+          {
+            "when": 1.2705396825396826,
+            "seconds": 2.1653333333333333,
+            "loudness": 0.1520383164131449
+          },
+          {
+            "when": 3.4358730158730157,
+            "seconds": 3.029333333333333,
+            "loudness": 0.15646810876173184
+          },
+          {
+            "when": 6.465206349206349,
+            "seconds": 12.704,
+            "loudness": 0.13501556335159776
+          },
+          {
+            "when": 19.16920634920635,
+            "seconds": 8.330666666666668,
+            "loudness": 0.14519566160619932
+          }
+        ],
+        "readers": 0
+      },
+      "second": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 15266
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 30214
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.107,
+        "sentences": 1,
+        "sounds": [
+          {
+            "when": 0.1419047619047619,
+            "seconds": 1.088,
+            "loudness": 0.1783683624054042
+          }
+        ],
+        "readers": 0
+      }
+    },
+    {
+      "name": "kubernetes",
+      "first": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 21533
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 43929
+          },
+          "声のモデル": {
+            "count": 1,
+            "bytes": 3100096
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.39880000000004656,
+        "sentences": 1,
+        "sounds": [
+          {
+            "when": 0.4321541950113379,
+            "seconds": 7.317333333333333,
+            "loudness": 0.1360821297446011
+          }
+        ],
+        "readers": 0
+      },
+      "second": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 21533
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 43929
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.38379999999981373,
+        "sentences": 1,
+        "sounds": [
+          {
+            "when": 0.41183673469387755,
+            "seconds": 7.317333333333333,
+            "loudness": 0.1360821297446011
+          }
+        ],
+        "readers": 0
+      }
+    },
+    {
+      "name": "opensource",
+      "first": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 19254
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 38134
+          },
+          "声のモデル": {
+            "count": 1,
+            "bytes": 3100096
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.19239999999990687,
+        "sentences": 1,
+        "sounds": [
+          {
+            "when": 0.2202721088435374,
+            "seconds": 2.9226666666666667,
+            "loudness": 0.16090549627475564
+          }
+        ],
+        "readers": 0
+      },
+      "second": {
+        "before": {
+          "読みのファイル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 0,
+            "bytes": 0
+          },
+          "コード": {
+            "count": 4,
+            "bytes": 20128
+          },
+          "ページと見た目": {
+            "count": 2,
+            "bytes": 19254
+          }
+        },
+        "pressed": {
+          "読みのファイル": {
+            "count": 1,
+            "bytes": 38134
+          },
+          "声のモデル": {
+            "count": 0,
+            "bytes": 0
+          },
+          "wasm": {
+            "count": 1,
+            "bytes": 184218
+          },
+          "コード": {
+            "count": 11,
+            "bytes": 65464
+          },
+          "ページと見た目": {
+            "count": 0,
+            "bytes": 0
+          }
+        },
+        "seconds": 0.16060000000009314,
+        "sentences": 1,
+        "sounds": [
+          {
+            "when": 0.19124716553287982,
+            "seconds": 2.9226666666666667,
+            "loudness": 0.16090549627475564
+          }
+        ],
+        "readers": 0
+      }
+    }
+  ],
+  "end": {
+    "before": {
+      "読みのファイル": {
+        "count": 0,
+        "bytes": 0
+      },
+      "声のモデル": {
+        "count": 0,
+        "bytes": 0
+      },
+      "wasm": {
+        "count": 0,
+        "bytes": 0
+      },
+      "コード": {
+        "count": 4,
+        "bytes": 20128
+      },
+      "ページと見た目": {
+        "count": 1,
+        "bytes": 323
+      }
+    },
+    "pressed": {
+      "読みのファイル": {
+        "count": 1,
+        "bytes": 269
+      },
+      "声のモデル": {
+        "count": 1,
+        "bytes": 3100096
+      },
+      "wasm": {
+        "count": 1,
+        "bytes": 184218
+      },
+      "コード": {
+        "count": 11,
+        "bytes": 65464
+      },
+      "ページと見た目": {
+        "count": 0,
+        "bytes": 0
+      }
+    },
+    "seconds": 0.137,
+    "sentences": 3,
+    "sounds": [
+      {
+        "when": 0.1709297052154195,
+        "seconds": 1.2693333333333334,
+        "loudness": 0.16181761280857285
+      },
+      {
+        "when": 1.440263038548753,
+        "seconds": 1.5253333333333334,
+        "loudness": 0.12635478360627908
+      },
+      {
+        "when": 2.9655963718820866,
+        "seconds": 0.9813333333333333,
+        "loudness": 0.19440980223595852
+      }
+    ],
+    "readers": 0
+  }
+}

@@ -25,7 +25,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
   border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 0.5em; }
 .listen select:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* 長い記事の途中でも操作できるように、上に残す。画面の高さが足りないと（文字を大きくしたときも）記事が隠れるので、残さない。 */
-@media (min-height: 36em), (min-width: 40em) and (min-height: 24em) {
+@media (min-height: 34em), (min-width: 40em) and (min-height: 22em) {
   .listen { position: sticky; top: 0; z-index: 1; }
 }
 .articles { list-style: none; padding: 0; }

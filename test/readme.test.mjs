@@ -27,7 +27,7 @@ const readme = await open("README.md"), evaluation = await open("docs/evaluation
 const percent = (part, whole) => `${(100 * part / whole).toFixed(1)}%`;
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 
-test("README と docs/evaluation.md の、2 つの読み手の数字は、測定の結果と同じ", async () => {
+test("README の要約と docs/evaluation.md の表の、2 つの読み手の数字は、測定の結果と同じ", async () => {
   const [{ scores: jsut }, { scores: ita }] = await result("readers");
   const columns = [jsut.iu, jsut.apart, ita.iu], share = (part, whole) => `${part}（${percent(part, whole)}）`;
   evaluation.hasRows(row("測った文", ...columns.map((c) => c.sentences)), row("chibi-yomi の誤読の文", ...columns.map((c) => c.wrong)),
@@ -38,7 +38,7 @@ test("README と docs/evaluation.md の、2 つの読み手の数字は、測定
   readme.says([`${jsut.iu.pending} 文`, `${jsut.iu.onlyMecari} 文`]);
 });
 
-test("README と docs/evaluation.md の、記事 3 本の数字は、測定の結果と同じ", async () => {
+test("README の要約と docs/evaluation.md の表の、記事 3 本の数字は、測定の結果と同じ", async () => {
   const articles = await result("articles"), { articles: loads } = await result("load");
   const each = (cell) => articles.map(cell), missed = sum(each(({ plain }) => plain.missed.length));
   evaluation.hasRows(row("文", ...each((a) => a.sentences)), row("chibi-yomi の誤読の文", ...each(({ plain }) => plain.misread)),
@@ -57,6 +57,7 @@ test("README と docs/evaluation.md の、記事 3 本の数字は、測定の�
   evaluation.says([...texts.map((count) => `${count} 文`), voice]);
   const pressed = loads.map(({ first }) => size(first.pressed)).sort((a, b) => a - b);
   readme.says([...texts.slice(0, 3).map((count) => `${count} 文`), `${pressed[0]}〜${pressed.at(-1)} kB`, voice]);
+  readme.says(articles.flatMap(({ sentences, plain, helped }) => [`${sentences} 文`, `${plain.pending} 文`, `${helped.pending} 文`]));
   // 見逃した文の数は、「できないこと」にもある。同じ節の「8 文ずつ」と取り違えないように、後ろの語まで見る。
   readme.says([`${missed} 文ありました`]);
 });

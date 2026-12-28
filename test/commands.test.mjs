@@ -17,7 +17,7 @@ const KNOWN = {
   "明日は雨。": ["アシタ'ワ/ア'メ", "あした'わ/あ'め"], "終わり。": ["オワリ", "おわり"],
 };
 const ARTICLE = "<p>今日は晴れ。人気のない道。</p><p>終わり。</p>";
-const agreed = (text, reading) => ({ text, reading, by: "agreed" });
+const agreed = (text, reading, ...words) => ({ text, reading, by: "agreed", ...(words.length && { words }) });
 const writer = (text, reading) => ({ text, reading, by: "writer" });
 
 /** check を偽の読み手で行い、読み手に渡った文と表示を返す。 */
@@ -73,11 +73,114 @@ test("語の読みを足すと、確認待ちの文と、違う読みで一致�
   await words(dir, "心\tシ'ン");
   const { seen, output } = await run(page, HEART);
   assert.deepEqual(seen, ["心になる。", "心がない。"]);
-  assert.deepEqual(await entries(), [agreed("心になる。", "シ'ンニ/ナ'ル。"), agreed("心がない。", "シ'ンガ/ナ'イ。"),
+  assert.deepEqual(await entries(), [agreed("心になる。", "シ'ンニ/ナ'ル。", ["心", "シ'ン"]), agreed("心がない。", "シ'ンガ/ナ'イ。", ["心", "シ'ン"]),
                                      writer("心と体。", "ココロ'ト/カラダ。"), agreed("終わり。", "オワリ。")]);
   assert.match(output, /変わらない 2、一致 2、確認待ち 0/);
   // 語の読みがもう使われているので、次はモデルを読み込まない。
   assert.equal((await run(page, HEART)).loads, 0);
+});
+
+test("語やルビを消したとき、アクセントだけを直したとき、短い読みがほかの所に当たるときも、一致した文を読み直す", async (t) => {
+  const { dir, page, write, entries } = await site(t, "<p>心になる。</p>");
+  const known = { ...HEART, "信じる心。": ["シンジ'ル/{心:ココロ'}", "しんじる/こころ"], "信じるシン。": ["", "しんじる/しん"] };
+  const reads = async () => {
+    await run(page, known);
+    return (await entries()).map(({ reading, by }) => `${by} ${reading}`);
+  };
+  await words(dir, "心\tシ'ン");
+  assert.deepEqual(await reads(), ["agreed シ'ンニ/ナ'ル。"]);
+  await words(dir, "心\tシン'");
+  assert.deepEqual(await reads(), ["agreed シン'ニ/ナ'ル。"]);
+  await words(dir);
+  assert.deepEqual(await reads(), ["agreed ココロ'ニ/ナ'ル。"]);
+  await write("<p><ruby>心<rt>しん</rt></ruby>になる。</p>");
+  assert.deepEqual(await reads(), ["agreed シンニ/ナ'ル。"]);
+  await write("<p>心になる。</p>");
+  assert.deepEqual(await reads(), ["agreed ココロ'ニ/ナ'ル。"]);
+  await write("<p>信じる心。</p>");
+  assert.deepEqual(await reads(), ["agreed シンジ'ル/ココロ'。"]);
+  await words(dir, "心\tシン");
+  assert.deepEqual(await reads(), ["agreed シンジ'ル/シン。"]);
+});
+
+test("ルビの違う同じ文は、別々に読む", async (t) => {
+  const { page, entries } = await site(t, `<p><ruby>心<rt>しん</rt></ruby>になる。</p><p>心になる。</p>`);
+  await run(page, HEART);
+  assert.deepEqual((await entries()).map(({ reading }) => reading), ["シンニ/ナ'ル。", "ココロ'ニ/ナ'ル。"]);
+  assert.equal((await run(page, HEART)).loads, 0);
+});
+
+/** 2 つの読み手が、どちらも イチバ と読む文。書き手は シジョー と決めている。 */
+const MARKET = { "市場です。": ["イ'チバデス", "いちばです"], "市場ですね。": ["イ'チバデスネ", "いちばですね"], "次の文。": ["ツギ'", "つぎ"], "前の文。": ["マ'エ", "まえ"] };
+const IN_MARKET = { "chibi-yomi": "イ'チバデス。", mecari: "イチバデス。" };
+const before = (text, ...readings) => readings.map((reading) => ({ text, reading }));
+
+test("書き手が決めた同じ文の数が変わり、どれか決められなければ、2 つの読みが一致しても、前に決めた読みを添えて確認待ちにする", async (t) => {
+  const { dir, page, write, entries, save } = await site(t, "<p>市場です。</p>");
+  const waiting = { text: "市場です。", by: "pending", candidates: IN_MARKET, previous: before("市場です。", "シジョーデス。", "イチバ'デス。") };
+  await save([writer("市場です。", "シジョーデス。"), agreed("次の文。", "ツギ'。"), writer("市場です。", "イチバ'デス。")]);
+  const { output } = await run(page, MARKET);
+  assert.deepEqual(await entries(), [waiting]);
+  assert.match(output, /確認待ち 1\n[^]*前に決めた読み\n +シジョーデス。\n +前に決めた読み\n +イチバ'デス。/);
+  assert.equal(await publish(page, join(dir, "yomifuda"), { ...quiet, voice: await voiceIn(dir) }), 1);
+  // 読み直しても、数がまた変わっても、書き手が決めるまで保つ。
+  await run(page, MARKET);
+  assert.deepEqual(await entries(), [waiting]);
+  await write("<p>市場です。市場です。市場です。</p>");
+  await run(page, MARKET);
+  assert.deepEqual(await entries(), [waiting, waiting, waiting]);
+  // 一致していた行は、前に決めた読みではない。
+  await save([writer("市場です。", "シジョーデス。"), agreed("市場です。", "イ'チバデス。")]);
+  await write("<p>市場です。</p>");
+  await run(page, MARKET);
+  assert.deepEqual((await entries())[0].previous, before("市場です。", "シジョーデス。"));
+});
+
+test("書き手が決めた文を直すと、2 つの読みが一致しても、前に決めた読みを添えて確認待ちにする", async (t) => {
+  const { page, write, entries, save } = await site(t, "");
+  const [first, next, market] = [agreed("前の文。", "マ'エ。"), agreed("次の文。", "ツギ'。"), writer("市場です。", "シジョーデス。")];
+  const after = async (rows, article) => {
+    await save(rows);
+    await write(article);
+    await run(page, MARKET);
+    return (await entries()).map(({ text, by, previous }) => [text, by, ...(previous ?? []).map(({ reading }) => reading)]);
+  };
+  const lost = ["市場ですね。", "pending", "シジョーデス。"], front = ["前の文。", "agreed"], back = ["次の文。", "agreed"];
+  assert.deepEqual(await after([first, market, next], "<p>前の文。市場ですね。次の文。</p>"), [front, lost, back]);
+  assert.deepEqual((await entries())[1].previous, before("市場です。", "シジョーデス。"));
+  // もう一度直しても、決めるまでは保つ。
+  await write("<p>前の文。市場です。次の文。</p>");
+  await run(page, MARKET);
+  assert.deepEqual((await entries())[1].previous, before("市場です。", "シジョーデス。"));
+  // 初めの文、終わりの文、入れ替えた段落の中の文。
+  assert.deepEqual(await after([market, next], "<p>市場ですね。次の文。</p>"), [lost, back]);
+  assert.deepEqual(await after([first, market], "<p>前の文。市場ですね。</p>"), [front, lost]);
+  assert.deepEqual(await after([first, market, next], "<p>次の文。</p><p>前の文。市場ですね。</p>"), [back, front, lost]);
+  assert.deepEqual(await after([first, market, next], "<p>市場ですね。次の文。</p><p>前の文。</p>"), [lost, back, front]);
+  // 同じ読みに決めた 2 つの文の、片方だけを直したとき。
+  assert.deepEqual(await after([market, next, market], "<p>市場ですね。次の文。市場です。</p>"), [lost, back, ["市場です。", "writer"]]);
+  assert.deepEqual(await after([market, market], "<p>市場です。市場ですね。</p>"), [["市場です。", "writer"], lost]);
+  // ただ消したとき、離れた所に新しい文を足したとき、一致していた文を直したときは、何も添えない。
+  assert.deepEqual(await after([first, market, next], "<p>前の文。次の文。市場ですね。</p>"), [front, back, ["市場ですね。", "agreed"]]);
+  assert.deepEqual(await after([first, agreed("市場です。", "イ'チバデス。")], "<p>前の文。市場ですね。</p>"), [front, ["市場ですね。", "agreed"]]);
+  assert.deepEqual(await after([first, market], "<p>前の文。市場ですね。市場です。</p>"), [front, ["市場ですね。", "agreed"], ["市場です。", "writer"]]);
+});
+
+test("check が読んでいる間に review で決めた読みは、失わない", async (t) => {
+  const { page, write, decide, entries } = await reviewing(t);
+  await write(`${ARTICLE}<p>明日は雨。</p>`);
+  const readers = fakeReaders(KNOWN), lines = [];
+  const load = async () => {
+    // ページに文が増えただけなら、前からある文は決められる。
+    assert.equal((await decide({ text: "人気のない道。", nth: 0, reading: "ヒトケ'ノ/ナ'イ/ミチ。" })).status, 200);
+    assert.equal((await decide({ text: "終わり。", nth: 0, reading: "オワリ'。" })).status, 200);
+    return readers;
+  };
+  await check(page, { load, print: (line) => lines.push(line) });
+  assert.deepEqual(await entries(), [agreed("今日は晴れ。", "キョ'ーワ/ハレ'。"), writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"),
+                                     writer("終わり。", "オワリ'。"), agreed("明日は雨。", "アシタ'ワ/ア'メ。")]);
+  assert.match(lines[0], /変わらない 3、一致 1、確認待ち 0/);
+  assert.equal(readers.seen.filter((text) => text === "明日は雨。").length, 1);
 });
 
 test("カナのルビは、その文だけで、語の読みのファイルより先に使う", async (t) => {
@@ -143,15 +246,19 @@ test("publish は、声に要るファイルだけを、chibi-runtime のもの�
   assert.deepEqual(placed.filter((path) => /chibi_yomi|chibi_asr|chibi_llm|mecari/.test(path)), []);
   assert.equal(await readFile(join(out, VOICE_PATH), "utf8"), "声");
   assert.ok(placed.includes("LICENSE") && placed.includes("yomifuda.mjs"));
-  // 静的に import しているファイルが、すべて置かれている。
-  for (const path of placed.filter((name) => /\.m?js$/.test(name) && !name.includes("/dist/"))) {
-    for (const [, target] of (await readFile(join(out, path), "utf8")).matchAll(/^import [^;]*from "([^"]+)";/gm)) {
-      assert.ok(existsSync(join(out, dirname(path), target)), `${path} の ${target}`);
+  // 置いた js は、ページが読み込む yomifuda.mjs から、import と Worker をたどって着くものと、ちょうど同じ。
+  const reached = new Set(["yomifuda.mjs"]);
+  for (const path of reached) {
+    const code = await readFile(join(out, path), "utf8");
+    for (const [, target] of code.matchAll(/(?:^(?:import|export) [^;]*?from |^import |\bimport\(|new Worker\(new URL\()"(\.[^"]+)"/gm)) {
+      // yomi.mjs は読み手を読み込む側のコードで、読者のページは呼ばない。import されるので、ファイルだけは要る。
+      if (!target.includes("/dist/yomi/")) reached.add(join(dirname(path), target));
     }
   }
+  assert.deepEqual(placed.filter((path) => /\.m?js$/.test(path)).sort(), [...reached].sort());
 });
 
-test("配った worker.mjs は、声のモデルだけを読み込みに行く", async (t) => {
+test("配った worker.mjs は、隣に置いた声のモデルを読み込む", async (t) => {
   const { dir, page, save } = await site(t, ARTICLE);
   const out = join(dir, "yomifuda");
   await save(DECIDED);
@@ -239,6 +346,8 @@ test("review は、開いた後に文が変わっていたら書かず、使え�
   assert.equal(stale.status, 409);
   assert.match(JSON.parse(stale.text).error, /yomifuda check/);
   assert.equal((await decide({ text: "人気のある道。", nth: 0, reading: "ヒトケ。" })).status, 409);
+  // 文はあっても、その番号の行が無いとき。
+  assert.equal((await decide({ text: "終わり。", nth: 1, reading: "オワリ。" })).status, 409);
   assert.deepEqual(await entries(), before);
 });
 
@@ -323,15 +432,15 @@ test("使い方の誤りは、理由を標準エラーに出して 2 で終わ�
   await fails(/の 1 行目を使えません。最初の行は「chibi-yomi-words 3」/, "check", page);
 });
 
-test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちでは 1 で終わる", async (t) => {
+test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちの文があれば publish が 1 で終わる", async (t) => {
   const { dir, page, save } = await site(t, ARTICLE);
-  await save(DECIDED);
+  await save([{ ...DECIDED[0], words: [["晴れ", "ハレ'"]] }, ...DECIDED.slice(1)]);
   await words(dir, "人気\tヒトケ'", "晴れ\tハレ'");
   const checked = await cli("check", page);
   assert.equal(checked.code, 0, checked.stderr);
   assert.match(checked.stdout, /全 3 文、変わらない 3、一致 0、確認待ち 0/);
-  await save([DECIDED[0], DECIDED[2]]);
+  await save([DECIDED[0], { text: "人気のない道。", by: "pending", candidates: { "chibi-yomi": "ニンキノ。", mecari: "ヒトケノ。" } }, DECIDED[2]]);
   const { code, stderr } = await cli("publish", page, join(dir, "yomifuda"));
   assert.equal(code, 1);
-  assert.match(stderr, /人気のない道。/);
+  assert.match(stderr, /人気のない道。\n +確認待ちです/);
 });

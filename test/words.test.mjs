@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { says, withBars, withYu } from "../src/reading.mjs";
+import { withBars, withYu } from "../src/reading.mjs";
 import { findWords, replaceWords, rubyWords, wordError } from "../src/words.mjs";
 
 const replaced = (text, ...words) => replaceWords(text, words);
@@ -38,14 +38,6 @@ test("ルビは、長音を ー にして使い、カナでないものと、1 �
   assert.deepEqual(given(["東京", "Tokyo"], ["脚注", "1"], ["心", ""], ["心", "・・"]), []);
   assert.deepEqual(given(["心", "しん"], ["心", "こころ"]), []);
   assert.equal(withBars("トウキョウ"), "トーキョー");
-});
-
-test("語の読みが、いまの読みに出た順に入っているかを見る", () => {
-  assert.ok(says("イ'クツモノ/ウ'ズニ。", ["ウ'ズ"]));                  // ノ の後の ウ を長音とみなさない
-  assert.ok(says("トーキョーニ/イク。", ["トウキョ'ウ"]));
-  assert.ok(!says("ココロ'ニ/ナ'ル。", ["シ'ン"]));
-  assert.ok(!says("シ'ント/ココロ。", ["シ'ン", "シ'ン"]));
-  assert.ok(says("ア。", []));
 });
 
 test("イウ を、Mecari が ユー と読んだ所だけ ユー にし、印の位置は変えない", () => {

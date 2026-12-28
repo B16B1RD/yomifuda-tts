@@ -8,10 +8,11 @@ const pending = (text, a, b) => ({ text, by: "pending", candidates: { "chibi-yom
 const doc = (...texts) => texts.map((text) => ({ text }));
 
 test("ファイルは 1 文 1 行で、書いて読むと元に戻る", () => {
-  const entries = [row("今日。", "キョ'ー。"), pending("人気。", "ニンキ。", null), row("※１", "", "writer")];
+  const entries = [{ ...row("今日。", "キョ'ー。"), words: [["今日", "キョ'ー"]] }, pending("人気。", "ニンキ。", null), row("※１", "", "writer"),
+                   { ...pending("市場。", "イ'チバ。", "イチバ。"), previous: [{ text: "市場へ。", reading: "シジョーエ。" }] }];
   const json = serialize(entries);
   assert.deepEqual(parse(json), entries);
-  assert.equal(json.split("\n").filter((line) => line.includes('"text"')).length, 3);
+  assert.equal(json.split("\n").filter((line) => line.startsWith("    {")).length, 4);
 });
 
 test("形の違うファイルは、どこが違うかを言って断る", () => {
@@ -21,6 +22,7 @@ test("形の違うファイルは、どこが違うかを言って断る", () =>
   assert.throws(() => parse(file([row("あ", "ア。"), { text: "い", by: "agreed" }])), /2 行目/);
   assert.throws(() => parse(file([{ text: "い", by: "pending" }])), /1 行目/);
   assert.throws(() => parse(file([row("あ", "ア。", "someone")])), /1 行目/);
+  assert.throws(() => parse(file([{ ...pending("あ", "ア。", "ア。"), previous: [{ text: "い" }] }])), /1 行目/);
 });
 
 test("同じ文が違う読みで 2 度出るときは、出た順に対応させる", () => {
@@ -34,6 +36,11 @@ test("同じ文の数が変わり、読みも分かれていたら、取り違�
   assert.deepEqual(match(doc("人気。", "人気。", "人気。"), [first, second]), [null, null, null]);
   // 読みが同じなら、数が変わっても取り違えようがない。
   assert.deepEqual(match(doc("人気。", "人気。"), [first]), [first, first]);
+  // 書き手が決めた行を優先する。
+  assert.deepEqual(match(doc("人気。"), [row("人気。", "ニンキ。"), first]), [first]);
+  // 前に決めた読みが違えば、確認待ちの行どうしも取り違えうる。
+  const kept = (reading) => ({ ...pending("人気。", "ア。", "ア。"), previous: [{ text: "人気。", reading }] });
+  assert.deepEqual(match(doc("人気。"), [kept("ニンキ。"), kept("ヒトケ。")]), [null]);
 });
 
 test("使えない読みは、理由を言う", () => {

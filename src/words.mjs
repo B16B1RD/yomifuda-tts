@@ -110,6 +110,12 @@ export function findWords(text, words) {
   return found;
 }
 
+/** 文に当たった語と、その読み [[語, 読み]]。読みのファイルに残し、語の読みが変わったことを見分ける。 */
+export function usedWords(text, words) {
+  const written = plain(text);
+  return findWords(written, words).map(({ start, end, reading }) => [written.slice(start, end), reading]);
+}
+
 /** 語を、その読みのカナに置き換えた文。語の読みを受け取らない Mecari に渡す。 */
 export function replaceWords(text, words) {
   let out = "", at = 0;

@@ -16,6 +16,7 @@ export function parse(json) {
   file.sentences.forEach((entry, i) => {
     const candidate = (name) => entry.candidates?.[name] === null || typeof entry.candidates?.[name] === "string";
     const right = typeof entry?.text === "string" && (entry.by === "pending" ? candidate("chibi-yomi") && candidate("mecari")
+      && (entry.previous === undefined || (Array.isArray(entry.previous) && entry.previous.every((row) => typeof row?.text === "string" && typeof row.reading === "string")))
       : ["agreed", "writer"].includes(entry.by) && typeof entry.reading === "string");
     if (!right) throw new Error(`sentences の ${i + 1} 行目の形が違います`);
   });
@@ -35,14 +36,14 @@ export const byText = (items) => Map.groupBy(items, ({ text }) => text);
  */
 export function match(sentences, entries) {
   const rows = byText(entries), wanted = byText(sentences), seen = new Map();
-  const readingOf = (entry) => JSON.stringify(entry.reading ?? entry.candidates);
+  const readingOf = ({ reading, candidates, previous }) => JSON.stringify([reading, candidates, previous]);
   return sentences.map(({ text }) => {
     const same = rows.get(text);
     if (!same) return null;
     const nth = seen.get(text) ?? 0;
     seen.set(text, nth + 1);
     if (same.length === wanted.get(text).length) return same[nth];
-    return same.every((entry) => readingOf(entry) === readingOf(same[0])) ? same[0] : null;
+    return same.every((entry) => readingOf(entry) === readingOf(same[0])) ? same.find(({ by }) => by === "writer") ?? same[0] : null;
   });
 }
 

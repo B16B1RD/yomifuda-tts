@@ -14,7 +14,7 @@ const { default: mecari } = await import(new URL("files.mjs", import.meta.resolv
 
 export const modelsDir = () => join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "yomifuda-tts", "models");
 
-const ofCatalog = (name) => {
+export const ofCatalog = (name) => {
   const { entry, file } = resolve(name);
   return { path: join(entry.name, file.file), size: file.size, get: (options) => fetchModel(name, options) };
 };
@@ -27,7 +27,7 @@ const MECARI = {
 };
 
 /** モデルのファイルの場所。手元に無ければ取り、あれば壊れていないことを確かめる。 */
-async function ensure({ path, size, get }) {
+export async function ensure({ path, size, get }) {
   const file = join(modelsDir(), path);
   if (existsSync(file)) {
     await get({ base: pathToFileURL(modelsDir()).href, cache: false }).catch((error) => {

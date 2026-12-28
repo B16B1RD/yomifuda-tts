@@ -59,6 +59,7 @@ test("文の中のルビを、もとの文字と読みの組で返す", () => {
 test("読まない要素は飛ばし、ルビや数式では文を切らない", () => {
   assert.deepEqual(texts("<p><ruby>東<rp>（</rp><rt>ひがし</rt><rp>）</rp></ruby>へ<math><mi>x</mi></math>行<script>var a;</script>く。</p>"), ["東へ行く。"]);
   assert.deepEqual(texts("前<pre>code</pre>後"), ["前", "後"]);
+  assert.deepEqual(texts(`<p>文の<picture><source srcset="a.webp"><img src="a.png"></picture>続き。</p>`), ["文の続き。"]);
   assert.deepEqual(texts(`<p hidden>隠</p><p>あ<span aria-hidden="true">飾り</span>い</p><p data-yomifuda-skip>飛ばす</p><p aria-hidden="false">読む</p>`), ["あい", "読む"]);
   for (const name of ["style", "noscript", "template", "svg", "textarea", "select", "button", "audio", "video", "iframe", "canvas", "object", "yomifuda-player"]) {
     assert.deepEqual(texts(`<p>本文</p><${name}>要らない</${name}>`), ["本文"], name);

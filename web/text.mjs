@@ -1,7 +1,7 @@
 // ページの文章を文に切り、文ごとに元の文字の位置を返す。ブラウザでも Node（linkedom）でも同じ結果になる。
 
-const INLINE = new Set(("a abbr b bdi bdo cite code data del dfn em i img ins kbd label mark q rb ruby s samp small span "
-  + "strong sub sup time u var wbr font").split(" "));
+const INLINE = new Set(("a abbr b bdi bdo cite code data del dfn em i img ins kbd label mark picture q rb ruby s samp small source "
+  + "span strong sub sup time u var wbr font").split(" "));
 // 読まない要素。前後の文章は 1 つの文として続く（東<rt>ひがし</rt>京）。
 const SILENT = new Set("script style noscript template rt rp svg math select button".split(" "));
 // 読まない要素。前後の文章はここで切れる。

@@ -10,7 +10,11 @@ import { Failure } from "./failure.mjs";
 
 const USAGE = `<yomifuda-player for="記事の id" readings="article.yomi.json"></yomifuda-player>`;
 
-export const shown = (path) => relative(process.cwd(), path) || path;
+/** 表示する道筋。いまの場所の下なら短く、外なら絶対の道筋で。 */
+export function shown(path) {
+  const short = relative(process.cwd(), path);
+  return !short || short.startsWith("..") ? path : short;
+}
 
 function readingsPath(page, readings) {
   if (!readings) throw new Failure(`<yomifuda-player> に readings がありません。読みのファイルの場所を書いてください。\n${USAGE}`);

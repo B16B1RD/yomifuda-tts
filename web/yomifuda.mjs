@@ -50,7 +50,7 @@ class YomifudaPlayer extends HTMLElement {
 
   /** 読んでいる途中で声が変わったら、いまの文の頭から読み直す。読み始める前なら、始めるときに新しい声が使われる。 */
   attributeChangedCallback(_, before, after) {
-    if (before === after || !this.#run?.queue) return;
+    if (before === after || !this.#run?.out) return;
     this.#run.out.disconnect();
     this.#read({ ...this.#run });
   }
@@ -84,7 +84,7 @@ class YomifudaPlayer extends HTMLElement {
 
   #stop() {
     this.#run?.voice?.close();
-    this.#run?.context.close();
+    this.#run?.context?.close();
     this.#run = null;
     CSS.highlights?.delete(HIGHLIGHT);
   }
@@ -92,8 +92,7 @@ class YomifudaPlayer extends HTMLElement {
   #start() {
     this.#show("loading", "読みを読み込んでいます");
     this.#skipped.textContent = "";
-    // 音を鳴らす許しは、押されたその場で作った AudioContext にだけ出る。
-    this.#read({ context: new AudioContext(), voice: null });
+    this.#read({});
   }
 
   /** いまの読み上げを `run` に差し替え、最後まで読む。 */
@@ -101,6 +100,8 @@ class YomifudaPlayer extends HTMLElement {
     this.#run = run;
     try {
       if (!run.queue) await this.#prepare(run);
+      // 差し替わる前に頼んだ音は取り消せない。作り終わるのを待ち、その間にまた差し替わったら、何も頼まない。
+      await run.last;
       if (run !== this.#run) return;
       const voice = this.getAttribute("voice") ?? run.voices[0];
       if (!run.voices.includes(voice)) throw new Error(`voice="${voice}" という声はありません（${run.voices.join("、")}）`);
@@ -117,16 +118,23 @@ class YomifudaPlayer extends HTMLElement {
     }
   }
 
+  /** 1 をふつうとする比の属性。省くと 1。 */
+  #ratio(name, usual) {
+    const given = this.getAttribute(name), ratio = Number(given ?? 1);
+    if (!(ratio > 0 && ratio < Infinity)) throw new Error(`${name}="${given}" は使えません。1 が${usual}です`);
+    return ratio;
+  }
+
   /** 読む文と声のモデルをそろえる。`at` は次に読み始める文、`marked` は色を付けて知らせた文の番号。 */
   async #prepare(run) {
+    // 音を鳴らす許しは、押されたその場で作った AudioContext にだけ出る。
+    run.context = new AudioContext();
     const queue = await this.#sentences();
     if (run !== this.#run) return;
     this.#status.textContent = "声を読み込んでいます";
     run.voice = new Voice((fraction) => { this.#progress.textContent = `${Math.round(fraction * 100)}%`; });
     const { voices } = await run.voice.load();
-    const speed = Number(this.getAttribute("speed") ?? 1);
-    if (!(speed > 0 && speed < Infinity)) throw new Error(`speed="${this.getAttribute("speed")}" は使えません。1 が普通の速さです`);
-    Object.assign(run, { queue, voices, speed, at: 0, marked: -1 });
+    Object.assign(run, { queue, voices, speed: this.#ratio("speed", "普通の速さ"), at: 0, marked: -1 });
   }
 
   /** 読む文 { index, text, pieces, reading }。確かめられていない文は推測で読まずに除き、その数を示す。 */
@@ -160,7 +168,7 @@ class YomifudaPlayer extends HTMLElement {
     const make = (until) => {
       while (sounds.length < Math.min(until, queue.length)) {
         const sound = voice.say(queue[sounds.length].reading, options);
-        sound.catch(() => {});
+        run.last = sound.catch(() => {});
         sounds.push(sound);
       }
     };

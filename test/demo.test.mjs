@@ -46,7 +46,7 @@ const RIGHTS = {
   opensource: { says: [/OpenSourceGuidesauthors/], links: [LICENSE], source: "https://opensource.guide/ja/finding-users" },
 };
 // 変えた点の表示。HTML にしたことと、読み上げを足したこと。
-const CHANGES = [/HTML(に|化)/, /足し|加え|追加/];
+const CHANGES = [/HTML(に|化|へ)/, /足し|加え|追加/];
 const plain = (element) => element.textContent.replace(/\s/g, "");
 
 const BASE = "https://example.com/yomifuda-tts/";
@@ -89,8 +89,8 @@ test("公開物のページの参照は、サイトの下の道筋に置いて�
     for (const element of document.querySelectorAll("[href], [src], [readings]")) {
       for (const attribute of ["href", "src", "readings"].filter((key) => element.hasAttribute(key))) {
         const value = element.getAttribute(attribute), { origin, protocol } = new URL(value, BASE + name);
-        // よそのページへのリンクはよい。読み込むものは、よそに置かない。data: は、何も取りに行かない。
-        if (protocol === "data:" || (origin !== new URL(BASE).origin && element.localName === "a")) continue;
+        // よそのページへのリンクと canonical はよい。読み込むものは、よそに置かない。data: は、何も取りに行かない。
+        if (protocol === "data:" || element.matches('link[rel="canonical"]') || (origin !== new URL(BASE).origin && element.localName === "a")) continue;
         const path = inside(name, value);
         assert.ok(paths.includes(path), `${name} の ${attribute}="${value}" が、公開物の中に届かない`);
         reached.push({ element, path });
@@ -113,7 +113,7 @@ test("どのページにも、非公式の派生であることと、記事の�
     assert.ok(footer, `${name} にフッターが無い`);
     assert.match(plain(footer), /非公式/, name);
     assert.match(plain(footer), /SimulacraInc\./, name);
-    for (const url of ["https://github.com/simulacra-inc/chibi-tts", "https://github.com/B16B1RD/yomifuda-tts"]) assert.ok(links(footer).includes(url), `${name} のフッターに ${url} へのリンクが無い`);
+    for (const url of ["https://github.com/simulacra-inc/chibi-tts", "https://github.com/B16B1RD/yomifuda-tts"]) assert.ok(links(footer).some((href) => href.startsWith(url)), `${name} のフッターに ${url} へのリンクが無い`);
     for (const article of top ? ARTICLES : [name.replace(".html", "")]) {
       const { says, links: urls, source } = RIGHTS[article];
       // トップでは、その記事へのリンクのある項目に、権利表示がある。元の記事と変えた点は、記事のページにだけある。

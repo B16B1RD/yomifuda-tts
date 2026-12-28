@@ -129,6 +129,9 @@ test("書き手が決めた同じ文の数が変わり、どれか決められ�
   await write("<p>市場です。市場です。市場です。</p>");
   await run(page, MARKET);
   assert.deepEqual(await entries(), [waiting, waiting, waiting]);
+  await save([writer("市場です。", "シジョーデス。"), writer("市場です。", "イチバ'デス。")]);
+  await run(page, MARKET);
+  assert.deepEqual(await entries(), [waiting, waiting, waiting]);
   // 一致していた行は、前に決めた読みではない。
   await save([writer("市場です。", "シジョーデス。"), agreed("市場です。", "イ'チバデス。")]);
   await write("<p>市場です。</p>");
@@ -157,9 +160,15 @@ test("書き手が決めた文を直すと、2 つの読みが一致しても、
   assert.deepEqual(await after([first, market], "<p>前の文。市場ですね。</p>"), [front, lost]);
   assert.deepEqual(await after([first, market, next], "<p>次の文。</p><p>前の文。市場ですね。</p>"), [back, front, lost]);
   assert.deepEqual(await after([first, market, next], "<p>市場ですね。次の文。</p><p>前の文。</p>"), [lost, back, front]);
+  assert.deepEqual(await after([next, first, market], "<p>前の文。市場ですね。</p><p>次の文。</p>"), [front, lost, back]);
+  assert.deepEqual(await after([first, market, next], "<p>次の文。市場ですね。前の文。</p>"), [back, lost, front]);
+  assert.deepEqual(await after([market, first, next], "<p>次の文。市場ですね。前の文。</p>"), [back, lost, front]);
   // 同じ読みに決めた 2 つの文の、片方だけを直したとき。
   assert.deepEqual(await after([market, next, market], "<p>市場ですね。次の文。市場です。</p>"), [lost, back, ["市場です。", "writer"]]);
   assert.deepEqual(await after([market, market], "<p>市場です。市場ですね。</p>"), [["市場です。", "writer"], lost]);
+  assert.deepEqual(await after([market, market], "<p>市場ですね。市場です。</p>"), [lost, ["市場です。", "writer"]]);
+  // 決めた文を動かしただけなら、もとの所の新しい文には何も添えない。
+  assert.deepEqual(await after([first, market, next], "<p>市場です。前の文。市場ですね。次の文。</p>"), [["市場です。", "writer"], front, ["市場ですね。", "agreed"], back]);
   // ただ消したとき、離れた所に新しい文を足したとき、一致していた文を直したときは、何も添えない。
   assert.deepEqual(await after([first, market, next], "<p>前の文。次の文。市場ですね。</p>"), [front, back, ["市場ですね。", "agreed"]]);
   assert.deepEqual(await after([first, agreed("市場です。", "イ'チバデス。")], "<p>前の文。市場ですね。</p>"), [front, ["市場ですね。", "agreed"]]);

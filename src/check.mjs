@@ -43,13 +43,13 @@ function previousOf(sentences, entries, rows) {
   const between = (i) => {
     const from = at.slice(0, i).findLast((place) => place !== null) ?? -1, to = at.slice(i + 1).find((place) => place !== null) ?? entries.length;
     if (from < to) return entries.slice(from + 1, to);
-    // 段落を入れ替えた所では、前の行の後ろと、次の行の前を、それぞれ次の目印まで見る。
+    // 順番を入れ替えた所では、前後の行のもとの場所から、どちらの向きにも、次の目印まで見る。
     const reach = (start, step) => {
       const out = [];
       for (let k = start + step; k >= 0 && k < entries.length && !marks.has(k); k += step) out.push(entries[k]);
       return out;
     };
-    return [...reach(from, 1), ...reach(to, -1)];
+    return [from, to].flatMap((place) => [...reach(place, 1), ...reach(place, -1)]);
   };
   return sentences.map(({ text }, i) => {
     if (rows[i]) return rows[i].previous;

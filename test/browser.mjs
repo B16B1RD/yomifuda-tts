@@ -1,0 +1,229 @@
+// 読者のページと確認画面を、本物の Chromium で押して確かめる。声は偽の worker が、短い音で代わりをする。
+//   npm run test:browser [-- <画面の写しの置き場>]
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { extname, join, resolve } from "node:path";
+import test, { after, before } from "node:test";
+import { parseHTML } from "linkedom";
+import { check } from "../src/check.mjs";
+import { publish } from "../src/publish.mjs";
+import { review } from "../src/review.mjs";
+import { collect } from "../web/text.mjs";
+import { fakeReaders, site } from "./fake.mjs";
+
+let playwright;
+try {
+  playwright = createRequire(import.meta.url)("playwright");
+} catch {
+  console.error("Playwright が無いので、ブラウザのテストを流せません。npm install --no-save playwright && npx playwright install chromium の後、もう一度実行してください。");
+  process.exit(2);
+}
+
+const FAKE_WORKER = `
+onmessage = ({ data: { id, type, reading } }) => {
+  if (type === "load") {
+    postMessage({ type: "progress", fraction: 0.5 });
+    return setTimeout(() => postMessage({ id, result: { voices: ["yamato", "mio"] } }), 150);
+  }
+  const audio = Float32Array.from({ length: 24000 * 0.4 }, (_, i) => 0.1 * Math.sin(i / 10));
+  postMessage({ id, result: { audio, sampleRate: 24000 } });
+};`;
+const ARTICLE = `<h1>人気の道</h1><p>今日は<a href="#x">晴<em>れ</em></a>。<ruby>東<rt>ひがし</rt></ruby>へ
+行く。</p><p>まだ確かめていない文。</p><div style="height: 1500px"></div><p id="far">終わり。</p>`;
+const ROWS = [
+  { text: "人気の道", reading: "ニンキノ/ミチ。", by: "agreed" }, { text: "今日は晴れ。", reading: "キョ'ーワ/ハレ'。", by: "agreed" },
+  { text: "東へ 行く。", reading: "ヒガシエ/イク。", by: "writer" },
+  { text: "まだ確かめていない文。", by: "pending", candidates: { "chibi-yomi": "ア。", mecari: "イ。" } }, { text: "終わり。", reading: "オワリ。", by: "agreed" },
+];
+const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm" };
+
+let browser;
+before(async () => { browser = await playwright.chromium.launch(); });
+after(() => browser?.close());
+
+/** 配ったページを出し、要求の道筋を残す。`worker` を渡すと、worker.mjs だけ差し替える。 */
+async function serve(t, { worker = FAKE_WORKER, rows = ROWS } = {}) {
+  const place = await site(t, ARTICLE), requests = [];
+  await place.save(ROWS.map((row) => ({ ...row, reading: row.reading ?? "ア。", by: "writer" })));
+  const voice = join(place.dir, "voice.gguf");
+  await writeFile(voice, "偽の声");
+  assert.equal(await publish(place.page, join(place.dir, "yomifuda"), { voice: async () => voice, print() {} }), 0);
+  await place.save(rows);
+  if (worker) await writeFile(join(place.dir, "yomifuda/worker.mjs"), worker);
+  const server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, "http://localhost");
+    requests.push(pathname);
+    const body = await readFile(join(place.dir, pathname)).catch(() => null);
+    response.writeHead(body ? 200 : 404, { "Content-Type": TYPES[extname(pathname)] ?? "application/octet-stream" }).end(body);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  return { ...place, requests, url: `http://127.0.0.1:${server.address().port}/page.html` };
+}
+
+async function open(t, url, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, ...options });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.warnings = [];
+  page.on("console", (message) => { if (message.type() === "warning") page.warnings.push(message.text()); });
+  page.on("pageerror", (error) => { throw error; });
+  await page.goto(url);
+  await page.evaluate(() => {
+    globalThis.events = [];
+    const player = document.querySelector("yomifuda-player");
+    for (const name of ["playing", "paused", "ended", "sentence"]) player?.addEventListener(name, ({ detail }) => events.push(detail ? `${detail.index} ${detail.text}` : name));
+  });
+  return page;
+}
+const events = (page) => page.evaluate(() => globalThis.events);
+const until = (page, name) => page.waitForFunction((wanted) => globalThis.events.includes(wanted), name);
+
+test("押すまで何も取りに行かず、押すと確かめた文だけを順に読み、記事の DOM を変えない", async (t) => {
+  const { url, requests } = await serve(t);
+  const page = await open(t, url, { reducedMotion: "reduce" });
+  await page.waitForLoadState("networkidle");
+  const lazy = (path) => /yomi\.json|worker|chibi-runtime|models/.test(path);
+  assert.deepEqual(requests.filter(lazy), []);
+  const before = await page.locator("article").evaluate((node) => node.outerHTML);
+
+  await page.getByRole("button", { name: "読み上げる" }).click();
+  await until(page, "4 終わり。");
+  assert.equal(await page.getByRole("button").textContent(), "一時停止");
+  // 画面の外にあった最後の文が、見える所に来ている。
+  assert.ok(await page.locator("#far").evaluate((node) => { const { top, bottom } = node.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; }));
+  assert.deepEqual(await page.evaluate(() => Array.from(CSS.highlights.get("yomifuda"), String)), ["終わり。"]);
+  await until(page, "ended");
+  assert.deepEqual(await events(page), ["playing", "0 人気の道", "1 今日は晴れ。", "2 東へ 行く。", "4 終わり。", "ended"]);
+  assert.equal(await page.getByRole("button").textContent(), "もう一度読み上げる");
+  assert.equal(await page.evaluate(() => CSS.highlights.has("yomifuda")), false);
+  assert.equal(await page.locator("article").evaluate((node) => node.outerHTML), before);
+  assert.match(await page.locator("yomifuda-player").evaluate((node) => node.shadowRoot.textContent), /確かめていない 1 文は飛ばします/);
+  assert.match(page.warnings.join("\n"), /まだ確かめていない文。/);
+
+  await page.evaluate(() => { events.length = 0; });
+  await page.getByRole("button").click();
+  await until(page, "0 人気の道");
+});
+
+test("一時停止で止まり、続きから読む。キーボードだけで操作できる", async (t) => {
+  const { url } = await serve(t);
+  const page = await open(t, url);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await until(page, "1 今日は晴れ。");
+  await page.keyboard.press("Space");
+  await until(page, "paused");
+  assert.equal(await page.getByRole("button").textContent(), "続きを読み上げる");
+  const stopped = await events(page);
+  await page.waitForTimeout(900);
+  assert.deepEqual(await events(page), stopped);
+  await page.keyboard.press("Space");
+  await until(page, "ended");
+  assert.deepEqual((await events(page)).filter((event) => /^\d/.test(event)), ["0 人気の道", "1 今日は晴れ。", "2 東へ 行く。", "4 終わり。"]);
+});
+
+test("本物の worker は読みのモデルを取りに行かず、声が壊れていれば理由を出して、もう一度試せる", async (t) => {
+  const { url, requests } = await serve(t, { worker: null });
+  const page = await open(t, url);
+  await page.getByRole("button").click();
+  await page.getByRole("button", { name: "もう一度試す" }).waitFor();
+  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*chibi-tts-int4\.gguf/);
+  assert.ok(requests.includes("/yomifuda/models/chibi-tts/chibi-runtime/chibi-tts-int4.gguf"));
+  assert.ok(requests.some((path) => path.endsWith("chibi_tts_bg.wasm")));
+  assert.deepEqual(requests.filter((path) => /chibi_yomi|models\/chibi-yomi|mecari/.test(path)), []);
+});
+
+test("読みのファイルが無い、確かめた文が無い、声の名前が違うときは、理由を出す", async (t) => {
+  const says = async (page, message) => {
+    await page.getByRole("button").click();
+    await page.getByRole("button", { name: "もう一度試す" }).waitFor();
+    assert.match(await page.getByRole("status").textContent(), message);
+  };
+  const { url } = await serve(t, { rows: [] });
+  const page = await open(t, url);
+  await says(page, /確かめた文がありません/);
+  await page.locator("yomifuda-player").evaluate((node) => node.setAttribute("readings", "none.json"));
+  await says(page, /読みのファイルを読み込めません（404）/);
+  const other = await open(t, (await serve(t)).url);
+  await other.locator("yomifuda-player").evaluate((node) => node.setAttribute("voice", "hanako"));
+  await says(other, /hanako.*yamato、mio/);
+});
+
+test("ブラウザでも Node でも、同じ文に切れる", async (t) => {
+  const { url, page: file } = await serve(t);
+  const page = await open(t, url);
+  const inBrowser = await page.evaluate(async () => (await import("/yomifuda/text.mjs")).collect(document.getElementById("article")).map(({ text }) => text));
+  const { document } = parseHTML(await readFile(file, "utf8"));
+  assert.deepEqual(inBrowser, collect(document.getElementById("article")).map(({ text }) => text));
+  assert.deepEqual(inBrowser, ROWS.map(({ text }) => text));
+});
+
+async function reviewed(t) {
+  const place = await site(t, "<p>前の文。人気のない道。</p><p>市場へ行く。後の文。</p>");
+  const known = { "前の文。": ["マ'エノ/ブ'ン", "まえのぶん"], "人気のない道。": ["ニンキノ/ナ'イ/ミチ", "ひとけのないみち"],
+                  "市場へ行く。": ["シジョウエ/イク", "いちばえいく"], "後の文。": ["ア'トノ/ブ'ン", "あとのぶん"] };
+  await check(place.page, { load: async () => fakeReaders(known), print() {} });
+  const { url, close } = await review(place.page, { print() {}, voice: async () => { throw new Error("偽の声はありません"); } });
+  t.after(close);
+  return { ...place, url };
+}
+
+test("確認画面は確認待ちの文だけを出し、キーボードだけで次々に決められる", async (t) => {
+  const { url, entries } = await reviewed(t);
+  const page = await open(t, url);
+  await page.locator("form").first().waitFor();
+  assert.deepEqual(await page.locator("form .text").allTextContents(), ["人気のない道。", "市場へ行く。"]);
+  assert.deepEqual(await page.locator("form").first().locator(".around").allTextContents(), ["前の文。", "市場へ行く。"]);
+  assert.deepEqual(await page.locator("form").first().locator("mark").allTextContents(), ["ニンキ", "ヒトケ"]);
+
+  await page.getByLabel("Mecari", { exact: false }).first().check();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("form").length === 1);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "読み: 市場へ行く。");
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("市場");
+  assert.match(await page.locator("form .message").textContent(), /「市」は使えません/);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("form").count(), 1);
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("いちばえ/いく。");
+  await page.keyboard.press("Enter");
+  await page.getByText("確認待ちはありません。").waitFor();
+  assert.deepEqual((await entries()).map(({ reading, by }) => [reading, by]), [["マ'エノ/ブ'ン。", "agreed"], ["ヒトケノナイミチ。", "writer"], ["イチバエ/イク。", "writer"], ["ア'トノ/ブ'ン。", "agreed"]]);
+});
+
+test("確認画面は、すべての文に切り替えて、一致した文も直せる。聴けないときは理由を出す", async (t) => {
+  const { url, entries } = await reviewed(t);
+  const page = await open(t, url);
+  await page.getByLabel("すべての文を出す").check();
+  assert.equal(await page.locator("form").count(), 4);
+  const last = page.locator("form").last();
+  await last.locator("input[type=text]").fill("ノチノ/ブ'ン。");
+  await last.getByRole("button", { name: "この読みで決める" }).click();
+  await page.waitForFunction(() => document.querySelectorAll("form")[3]?.textContent.includes("書き手が決めた読み"));
+  assert.deepEqual((await entries())[3], { text: "後の文。", reading: "ノチノ/ブ'ン。", by: "writer" });
+  t.mock.method(console, "error", () => {});
+  await page.getByRole("button", { name: "この読みを聴く" }).first().click();
+  await page.getByText(/聴けませんでした/).waitFor();
+});
+
+test("明るい地でも暗い地でも、画面を写せる", async (t) => {
+  const out = process.argv[2] && resolve(process.argv[2]);
+  if (!out) return t.skip("置き場を渡したときだけ写す");
+  await mkdir(out, { recursive: true });
+  const { url } = await serve(t), { url: screen } = await reviewed(t);
+  for (const colorScheme of ["light", "dark"]) {
+    const page = await open(t, url, { colorScheme });
+    await page.addStyleTag({ content: ":root { color-scheme: light dark; } body { max-width: 40rem; margin: 2rem auto; line-height: 1.8; }" });
+    await page.screenshot({ path: join(out, `player-idle-${colorScheme}.png`) });
+    await page.getByRole("button").click();
+    await until(page, "1 今日は晴れ。");
+    await page.screenshot({ path: join(out, `player-playing-${colorScheme}.png`) });
+    const checking = await open(t, screen, { colorScheme });
+    await checking.locator("form").first().waitFor();
+    await checking.screenshot({ path: join(out, `review-${colorScheme}.png`), fullPage: true });
+  }
+});

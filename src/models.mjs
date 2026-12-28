@@ -1,4 +1,5 @@
 // モデルの置き場。chibi-runtime の `base` の並びで置くので、読み込むときも大きさと SHA-256 が確かめられる。
+import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -40,8 +41,8 @@ export async function ensure({ path, size, get }) {
     throw new Failure(`モデルを取れませんでした: ${path}（${error.cause?.message ?? error.message}）\n`
       + `ネットワークを確かめて、もう一度実行してください。別の方法で取ったファイルを ${file} に置いても使えます。`);
   });
-  // 途中で止まっても、書きかけが本物の名前で残らないようにする。
-  const part = `${file}.${process.pid}.part`;
+  // 途中で止まっても、書きかけが本物の名前で残らないようにする。worker どうしは pid が同じなので、名前は呼び出しごとに変える。
+  const part = `${file}.${randomUUID()}.part`;
   await mkdir(dirname(file), { recursive: true });
   try {
     await writeFile(part, bytes);

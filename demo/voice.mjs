@@ -1,4 +1,4 @@
-// 記事のページの「声」と「高さ」の欄で選んだ値を、欄の name と同じ名の属性で、読み上げの部品に渡す。
+// 記事のページの「声」「高さ」「速さ」の欄で選んだ値を、欄の name と同じ名の属性で、読み上げの部品に渡す。
 const selects = document.querySelectorAll(".listen select"), player = document.querySelector("yomifuda-player");
 const choose = () => { for (const { name, value } of selects) player.setAttribute(name, value); };
 for (const select of selects) select.addEventListener("change", choose);

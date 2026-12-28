@@ -439,7 +439,7 @@ async function demo(t) {
   return url;
 }
 
-test("デモの記事では、声と高さを欄で選べ、欄はスクロールしても残り、狭い画面でもはみ出さない", async (t) => {
+test("デモの記事では、声と高さと速さを欄で選べ、欄はスクロールしても残り、狭い画面でもはみ出さない", async (t) => {
   const url = await demo(t);
   for (const name of ARTICLES) {
     const page = await open(t, `${url}${name}.html`, { viewport: { width: 360, height: 640 } });
@@ -450,6 +450,11 @@ test("デモの記事では、声と高さを欄で選べ、欄はスクロー�
                      [["高い", "1.2"], ["少し高い", "1.1"], ["そのまま", "1"], ["少し低い", "0.9"], ["低い", "0.8"], ["かなり低い", "0.7"]]);
     assert.equal(await height.inputValue(), "1");
     assert.equal(await player.getAttribute("pitch"), "1");
+    const pace = page.getByRole("combobox", { name: "速さ", exact: true });
+    assert.deepEqual(await pace.locator("option").evaluateAll((all) => all.map(({ text, value }) => [text, value])),
+                     [["ゆっくり", "0.8"], ["少しゆっくり", "0.9"], ["ふつう", "1"], ["少し速い", "1.2"], ["速い", "1.4"]]);
+    assert.equal(await pace.inputValue(), "1");
+    assert.equal(await player.getAttribute("speed"), "1");
     assert.equal(await select.inputValue(), "mio");
     assert.equal(await player.getAttribute("voice"), "mio");
     // キーボードだけで、ボタンの次の欄へ進んで選ぶ。
@@ -463,25 +468,31 @@ test("デモの記事では、声と高さを欄で選べ、欄はスクロー�
     await page.keyboard.press("Tab");
     await page.keyboard.press("ArrowDown");
     assert.equal(await player.getAttribute("pitch"), "0.9");
-    // 高さを選んだ後に声を選び直しても、高さは残る。
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await player.getAttribute("speed"), "1.2");
+    // 高さと速さを選んだ後に声を選び直しても、高さと速さは残る。
     await select.selectOption("mio");
-    assert.deepEqual([await player.getAttribute("voice"), await player.getAttribute("pitch"), await height.inputValue()], ["mio", "0.9", "0.9"]);
+    const given = () => player.evaluate((node) => ["voice", "pitch", "speed"].map((name) => node.getAttribute(name)));
+    const chosen = async () => [await select.inputValue(), await height.inputValue(), await pace.inputValue()];
+    assert.deepEqual([await given(), await chosen()], [["mio", "0.9", "1.2"], ["mio", "0.9", "1.2"]]);
     await button.click();
     await until(page, "paused");
 
     await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} が横にはみ出す`);
-    const boxes = [await button.boundingBox(), await select.boundingBox(), await height.boundingBox()];
+    const boxes = [await button.boundingBox(), await select.boundingBox(), await height.boundingBox(), await pace.boundingBox()];
     for (const box of boxes) assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 200, `${name} ${JSON.stringify(box)}`);
     const apart = (a, b) => a.x + a.width <= b.x || a.y + a.height <= b.y;
-    assert.ok(apart(boxes[0], boxes[1]) && apart(boxes[0], boxes[2]) && apart(boxes[1], boxes[2]), `${name} のボタンと欄が重なる`);
+    assert.ok(boxes.every((box, i) => boxes.slice(i + 1).every((next) => apart(box, next))), `${name} のボタンと欄が重なる`);
 
     // 欄の値をブラウザが戻しても戻さなくても、欄と声はそろっている。
-    const agree = async () => assert.deepEqual([await player.getAttribute("voice"), await player.getAttribute("pitch")], [await select.inputValue(), await height.inputValue()], name);
+    const agree = async () => assert.deepEqual(await given(), await chosen(), name);
     await page.reload();
     await agree();
     await select.selectOption("yamato");
     await height.selectOption("低い");
+    await pace.selectOption("ゆっくり");
     await page.goto(`${url}index.html`);
     await page.goBack();
     await agree();
@@ -489,7 +500,7 @@ test("デモの記事では、声と高さを欄で選べ、欄はスクロー�
 });
 
 // 画面の幅、高さ、ブラウザの文字の大きさ、そのとき上に残すか。
-// ここに無い大きさでは、失敗したときの帯が 4 割をわずかに超えることがある（390x844 で文字 150% なら 42%）。
+// ここに無い大きさでは、失敗したときの帯が 4 割を超えることがある（390x844 で文字 150% なら 47%）。
 const SCREENS = [[360, 640, 100, true], [320, 640, 100, true], [390, 844, 100, true], [844, 390, 100, true], [1280, 800, 100, true], [1280, 800, 200, true],
   [320, 568, 100, true], [375, 553, 100, true], [640, 360, 100, true],
   [360, 640, 150, false], [360, 640, 200, false], [180, 320, 100, false], [240, 427, 100, false], [360, 530, 100, false], [844, 340, 100, false]];

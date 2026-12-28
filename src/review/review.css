@@ -24,6 +24,7 @@ summary { cursor: pointer; }
 .choice > :is(label, div) { flex: 1; display: flex; gap: 0.5rem; align-items: baseline; min-width: 0; }
 .choice label { cursor: pointer; }
 .name { flex: 0 0 5.5rem; color: var(--soft); font-size: 0.875rem; }
+.choice > div .name { flex-basis: 7.3rem; } /* 選ぶ丸の分だけ広げて、候補とそろえる */
 .kana { overflow-wrap: anywhere; }
 .old { display: block; color: var(--soft); font-size: 0.875rem; }
 .kana mark { background: var(--mark); color: inherit; border-radius: 0.2em; }

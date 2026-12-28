@@ -25,7 +25,7 @@ function readingsPath(page, readings) {
   return fileURLToPath(url);
 }
 
-/** ページを読む。{ page, title, sentences, voice, speed, readings: 読みのファイルの場所, entries: その行か null } */
+/** ページを読む。{ page, title, sentences, voice, speed, pitch, readings: 読みのファイルの場所, entries: その行か null } */
 export async function openPage(path) {
   const page = resolve(path);
   let html;
@@ -54,7 +54,7 @@ export async function openPage(path) {
       throw new Failure(`読みのファイルを使えません: ${shown(readings)}（${error.message}）\n直すか、消して check からやり直してください。`);
     }
   }
-  return { page, title: document.title, sentences, voice: player.getAttribute("voice"), speed: player.getAttribute("speed"), readings, entries };
+  return { page, title: document.title, sentences, voice: player.getAttribute("voice"), speed: player.getAttribute("speed"), pitch: player.getAttribute("pitch"), readings, entries };
 }
 
 /** 文ごとの読みの行。無ければ null。 */

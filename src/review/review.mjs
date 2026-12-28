@@ -24,7 +24,7 @@ async function post(path, body) {
   return { ok: response.ok, answer: await response.json() };
 }
 
-/** 読者のページと同じ声で聴く。声のモデルは、初めて聴くときに読み込む。 */
+/** 読者のページと同じ声と速さと高さで聴く。声のモデルは、初めて聴くときに読み込む。 */
 async function listen(reading, tell) {
   const error = readingError(reading, layer1);
   if (error) return tell(error, true);
@@ -38,7 +38,7 @@ async function listen(reading, tell) {
       voice = { made, loaded: made.load() };
     }
     await voice.loaded;
-    const sound = await voice.made.say(reading, { voice: page.voice ?? undefined, speed: Number(page.speed ?? 1) });
+    const sound = await voice.made.say(reading, { voice: page.voice ?? undefined, speed: Number(page.speed ?? 1), pitch: Number(page.pitch ?? 1) });
     playing?.stop();
     playing = new AudioBufferSourceNode(context, { buffer: bufferOf(context, sound) });
     playing.connect(context.destination);

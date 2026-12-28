@@ -28,11 +28,15 @@ export function split(reading, fits) {
   return parts;
 }
 
-/** 1 文の読みを合成した音。読むものが無ければ長さ 0。 */
-export function say(speaker, { layer1, limitPeak }, reading, { voice, speed }) {
+/** 1 文の読みを合成した音。読むものが無ければ長さ 0。`pitch` は、元の高さを 1 とした比。 */
+export function say(speaker, { layer1, limitPeak }, reading, { voice, speed, pitch = 1 }) {
+  // Speaker は合成器に高さのずれ（自然対数）を 0 で渡すので、そこだけ差し替えて話させる。
+  const pitched = { ...speaker, synthesizer: {
+    synthesize: (ids, stress, index, pace, _, ...rest) => speaker.synthesizer.synthesize(ids, stress, index, pace, Math.log(pitch), ...rest),
+  } };
   const fits = (part) => layerOf(part, layer1).symbols.length <= speaker.maxTokens - MARGIN;
   const chunks = split(reading, fits).flatMap((part) => speaker.utterances(part))
-    .map((utterance) => speaker.synthesize(utterance, { voice, speed }));
+    .map((utterance) => speaker.synthesize.call(pitched, utterance, { voice, speed }));
   const audio = new Float32Array(chunks.reduce((sum, { length }) => sum + length, 0));
   let at = 0;
   for (const chunk of chunks) {

@@ -6,9 +6,14 @@
 <title>あなたのプロジェクトのユーザーを見つけよう</title>
 <link rel="stylesheet" href="article.css">
 <script type="module" src="yomifuda/yomifuda.mjs"></script>
+<script type="module" src="voice.mjs"></script>
 </head>
 <body>
-<yomifuda-player for="article" readings="opensource.yomi.json" voice="mio"></yomifuda-player>
+<div class="listen">
+<yomifuda-player for="article" readings="opensource.yomi.json" voice="mio" pitch="1"></yomifuda-player>
+<label>声 <select name="voice"><option>mio</option><option>yamato</option></select></label>
+<label>高さ <select name="pitch"><option value="1.2">高い</option><option value="1.1">少し高い</option><option value="1" selected>そのまま</option><option value="0.9">少し低い</option><option value="0.8">低い</option><option value="0.7">かなり低い</option></select></label>
+</div>
 <article id="article">
 <h1>あなたのプロジェクトのユーザーを見つけよう</h1>
 <h2>あなたのメッセージを広めよう</h2>

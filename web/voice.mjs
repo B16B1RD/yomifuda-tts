@@ -34,9 +34,9 @@ export class Voice {
     return this.#ask({ type: "load" });
   }
 
-  /** 1 文の音。{ audio: Float32Array, sampleRate }。`voice` を省くと最初の声。 */
-  say(reading, { voice, speed }) {
-    return this.#ask({ type: "say", reading, voice, speed });
+  /** 1 文の音。{ audio: Float32Array, sampleRate }。`voice` を省くと最初の声、`pitch` を省くと元の高さ。 */
+  say(reading, { voice, speed, pitch }) {
+    return this.#ask({ type: "say", reading, voice, speed, pitch });
   }
 
   close() {

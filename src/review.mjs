@@ -36,7 +36,7 @@ async function state(path) {
   const page = await openPage(path);
   const rows = rowsOf(page), seen = new Map();
   return {
-    title: page.title || shown(page.page), voice: page.voice, speed: page.speed,
+    title: page.title || shown(page.page), voice: page.voice, speed: page.speed, pitch: page.pitch,
     sentences: page.sentences.map(({ text }, i) => {
       const nth = seen.get(text) ?? 0;
       seen.set(text, nth + 1);

@@ -1,4 +1,4 @@
-// <yomifuda-player for="article" readings="article.yomi.json" voice="mio" speed="1"></yomifuda-player>
+// <yomifuda-player for="article" readings="article.yomi.json" voice="mio" speed="1" pitch="1"></yomifuda-player>
 // 書き手が確かめた読みで、記事を読み上げる。押されるまでは、読みのファイルも声のモデルも取りに行かない。
 import { match, parse } from "./readings.mjs";
 import { collect } from "./text.mjs";
@@ -26,9 +26,9 @@ const STYLE = `
 const LABELS = { idle: "読み上げる", loading: "準備中", playing: "一時停止", paused: "続きを読み上げる", ended: "もう一度読み上げる", failed: "もう一度試す" };
 
 class YomifudaPlayer extends HTMLElement {
-  static observedAttributes = ["voice"];
+  static observedAttributes = ["voice", "pitch"];
   #state = "idle";
-  // いまの読み上げ。止めたり失敗したり声を変えたりすると差し替わり、前の読み上げの続きは何もしない。
+  // いまの読み上げ。止めたり失敗したり声や高さを変えたりすると差し替わり、前の読み上げの続きは何もしない。
   #run = null;
   #button; #status; #progress; #skipped;
 
@@ -48,7 +48,7 @@ class YomifudaPlayer extends HTMLElement {
     this.#show("idle");
   }
 
-  /** 読んでいる途中で声が変わったら、いまの文の頭から読み直す。読み始める前なら、始めるときに新しい声が使われる。 */
+  /** 読んでいる途中で声か高さが変わったら、いまの文の頭から読み直す。読み始める前なら、始めるときに新しい値が使われる。 */
   attributeChangedCallback(_, before, after) {
     if (before === after || !this.#run?.out) return;
     this.#run.out.disconnect();
@@ -105,7 +105,7 @@ class YomifudaPlayer extends HTMLElement {
       if (run !== this.#run) return;
       const voice = this.getAttribute("voice") ?? run.voices[0];
       if (!run.voices.includes(voice)) throw new Error(`voice="${voice}" という声はありません（${run.voices.join("、")}）`);
-      await this.#play(run, { voice, speed: run.speed });
+      await this.#play(run, { voice, speed: run.speed, pitch: this.#ratio("pitch", "元の高さ") });
       if (run !== this.#run) return;
       this.#stop();
       this.#show("ended", "読み終わりました");
@@ -160,7 +160,7 @@ class YomifudaPlayer extends HTMLElement {
 
   async #play(run, options) {
     const { context, voice, queue } = run;
-    // 声を変えたときに、鳴っている音も予約した音も、ここを外すだけで止まる。
+    // 声や高さを変えたときに、鳴っている音も予約した音も、ここを外すだけで止まる。
     const out = run.out = new GainNode(context);
     out.connect(context.destination);
     const sounds = Array(run.at);
@@ -191,7 +191,7 @@ class YomifudaPlayer extends HTMLElement {
       await before;
       if (run !== this.#run) return;
       before = finished;
-      // 声を変えて読み直す文は、もう知らせてある。
+      // 声や高さを変えて読み直す文は、もう知らせてある。
       if (run.marked === i) continue;
       run.marked = i;
       if (this.#state === "loading") {

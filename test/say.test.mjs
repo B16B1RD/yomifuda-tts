@@ -36,12 +36,22 @@ test("分けた塊は句の途中で切れず、上限に収まるだけまと�
   assert.throws(() => split("アイウエオカキクケコ。", fits), /長すぎて/);
 });
 
-test("声と速さは、分けた塊のどれにも届く", () => {
-  const speaker = speakerOf(30), options = [], synthesize = speaker.synthesize.bind(speaker);
-  speaker.synthesize = (utterance, given) => { options.push(given); return synthesize(utterance, given); };
-  say(speaker, { layer1, limitPeak }, "アサ'ノ/ミチオ/アル'イテ/エキエ_ト'リガ/ナイテ。", { voice: "mio", speed: 1.2 });
+test("声と速さと高さは、分けた塊のどれにも届き、高さを省くと元のまま", () => {
+  const speaker = speakerOf(30), options = [], { synthesize } = speaker;
+  speaker.synthesize = function (utterance, given) { options.push(given); return synthesize.call(this, utterance, given); };
+  const made = [], { synthesizer } = speaker;
+  speaker.synthesizer = { ...synthesizer, synthesize(...given) { made.push(given.slice(2, 7)); return synthesizer.synthesize(...given); } };
+  const long = "アサ'ノ/ミチオ/アル'イテ/エキエ_ト'リガ/ナイテ。";
+  say(speaker, { layer1, limitPeak }, long, { voice: "mio", speed: 1.2 });
   assert.ok(options.length > 1);
   for (const given of options) assert.deepEqual(given, { voice: "mio", speed: 1.2 });
+  // 合成器には、声の番号、速さ、高さのずれ（自然対数）、抑揚の幅、休みの順に届く。
+  const plain = made.splice(0);
+  assert.equal(plain.length, options.length);
+  for (const given of plain) assert.deepEqual(given, [1, 1.2, 0, 1, 0]);
+  say(speaker, { layer1, limitPeak }, long, { voice: "mio", speed: 1.2, pitch: 0.8 });
+  assert.equal(made.length, plain.length);
+  for (const given of made) assert.deepEqual(given, [1, 1.2, Math.log(0.8), 1, 0]);
 });
 
 test("音が割れる文は、文ごとに小さくする", () => {

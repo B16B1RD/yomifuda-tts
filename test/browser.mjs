@@ -30,6 +30,15 @@ onmessage = ({ data: { id, type, reading } }) => {
   const audio = Float32Array.from({ length: 24000 * 0.4 }, (_, i) => 0.1 * Math.sin(i / 10));
   postMessage({ id, result: { audio, sampleRate: 24000 } });
 };`;
+// 本物の worker.mjs に、重みの要らない声を渡す。音の長さで速さが、大きさで声が分かる。
+const FAKE_RUNTIME = `
+export { layer1 } from "./layer1.mjs";
+export const limitPeak = () => {};
+const LOUDNESS = { yamato: 0.1, mio: 0.2 };
+export const load = async () => ({
+  voices: Object.keys(LOUDNESS), maxTokens: 512, sampleRate: 24000, utterances: (reading) => [reading],
+  synthesize: (reading, { voice, speed }) => new Float32Array(24000 * 0.4 / speed).fill(LOUDNESS[voice]),
+});`;
 const ARTICLE = `<h1>人気の道</h1><p>今日は<a href="#x">晴<em>れ</em></a>。<ruby>東<rt>ひがし</rt></ruby>へ
 行く。</p><p>まだ確かめていない文。</p><div style="height: 1500px"></div><p id="far">終わり。</p>`;
 const ROWS = [
@@ -43,8 +52,8 @@ let browser;
 before(async () => { browser = await playwright.chromium.launch(); });
 after(() => browser?.close());
 
-/** 配ったページを出し、要求の道筋を残す。`worker` を渡すと、worker.mjs だけ差し替える。 */
-async function serve(t, { worker = FAKE_WORKER, rows = ROWS } = {}) {
+/** 配ったページを出し、要求の道筋を残す。`worker` は worker.mjs を、`runtime` は chibi-runtime の tts.mjs を差し替える。 */
+async function serve(t, { worker = FAKE_WORKER, runtime = null, rows = ROWS } = {}) {
   const place = await site(t, ARTICLE), requests = [];
   await place.save(ROWS.map((row) => ({ ...row, reading: row.reading ?? "ア。", by: "writer" })));
   const voice = join(place.dir, "voice.gguf");
@@ -52,6 +61,7 @@ async function serve(t, { worker = FAKE_WORKER, rows = ROWS } = {}) {
   assert.equal(await publish(place.page, join(place.dir, "yomifuda"), { voice: async () => voice, print() {} }), 0);
   await place.save(rows);
   if (worker) await writeFile(join(place.dir, "yomifuda/worker.mjs"), worker);
+  if (runtime) await writeFile(join(place.dir, "yomifuda/chibi-runtime/js/tts.mjs"), runtime);
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
     requests.push(pathname);
@@ -68,6 +78,9 @@ async function open(t, url, options = {}) {
   t.after(() => context.close());
   const page = await context.newPage();
   page.warnings = [];
+  // サーバーに届いたものではなく、ブラウザが出したものを数える。よそへの要求も、失敗した要求も入る。
+  page.requests = [];
+  context.on("request", (request) => page.requests.push(request.url()));
   page.on("console", (message) => { if (message.type() === "warning") page.warnings.push(message.text()); });
   page.on("pageerror", (error) => { throw error; });
   await page.goto(url);
@@ -125,7 +138,47 @@ test("一時停止で止まり、続きから読む。キーボードだけで�
   assert.deepEqual((await events(page)).filter((event) => /^\d/.test(event)), ["0 人気の道", "1 今日は晴れ。", "2 東へ 行く。", "4 終わり。"]);
 });
 
-test("本物の worker は読みのモデルを取りに行かず、声が壊れていれば理由を出して、もう一度試せる", async (t) => {
+/** 配信元の外への要求と、読み手のモデルへの要求。 */
+const unwanted = (page) => page.requests.filter((url) => new URL(url).origin !== new URL(page.url()).origin || /chibi[_-]yomi|mecari|words\.tsv/.test(url));
+
+test("読み終わるまで、配信元の外にも、読み手のモデルにも要求を出さない", async (t) => {
+  const { url } = await serve(t, { worker: null, runtime: FAKE_RUNTIME });
+  const page = await open(t, url);
+  await page.getByRole("button").click();
+  await until(page, "ended");
+  assert.ok(page.requests.some((path) => path.endsWith("/say.mjs")), "worker の import が数えられていない");
+  assert.deepEqual(unwanted(page), []);
+  // この数え方で、worker の中からの要求も、つながらない要求も見えること。
+  const missing = [new URL("/models/chibi-yomi/none", url).href, "http://127.0.0.1:1/none"];
+  await page.evaluate((urls) => new Promise((done) => {
+    const code = `Promise.allSettled(${JSON.stringify(urls)}.map((url) => fetch(url))).then(() => postMessage(0))`;
+    new Worker(URL.createObjectURL(new Blob([code]))).onmessage = done;
+  }), missing);
+  assert.deepEqual(unwanted(page).filter((url) => !url.startsWith("blob:")).sort(), missing.sort());
+});
+
+test("voice と speed は声に届き、省くと、初めの声と普通の速さになる", async (t) => {
+  const { url } = await serve(t, { worker: null, runtime: FAKE_RUNTIME });
+  const page = await open(t, url);
+  const heard = async (attributes) => {
+    await page.evaluate((wanted) => {
+      const player = document.querySelector("yomifuda-player"), { start } = AudioBufferSourceNode.prototype;
+      for (const name of ["voice", "speed"]) wanted[name] ? player.setAttribute(name, wanted[name]) : player.removeAttribute(name);
+      globalThis.events.length = 0;
+      AudioBufferSourceNode.prototype.start = function (when) {
+        globalThis.heard = [this.buffer.duration, this.buffer.getChannelData(0)[0]].map((value) => Number(value.toFixed(3)));
+        return start.call(this, when);
+      };
+    }, attributes);
+    await page.getByRole("button").click();
+    await until(page, "ended");
+    return page.evaluate(() => globalThis.heard);
+  };
+  assert.deepEqual(await heard({ voice: "mio", speed: "2" }), [0.2, 0.2]);
+  assert.deepEqual(await heard({}), [0.4, 0.1]);
+});
+
+test("声が壊れていれば理由を出して、もう一度試せる。そこまでに、読み手のモデルを取りに行かない", async (t) => {
   const { url, requests } = await serve(t, { worker: null });
   const page = await open(t, url);
   await page.getByRole("button").click();
@@ -133,7 +186,7 @@ test("本物の worker は読みのモデルを取りに行かず、声が壊れ
   assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*chibi-tts-int4\.gguf/);
   assert.ok(requests.includes("/yomifuda/models/chibi-tts/chibi-runtime/chibi-tts-int4.gguf"));
   assert.ok(requests.some((path) => path.endsWith("chibi_tts_bg.wasm")));
-  assert.deepEqual(requests.filter((path) => /chibi_yomi|models\/chibi-yomi|mecari/.test(path)), []);
+  assert.deepEqual(unwanted(page), []);
 });
 
 test("読みのファイルが無い、確かめた文が無い、声の名前が違うときは、理由を出す", async (t) => {
@@ -186,8 +239,9 @@ test("文は切れ目なく続けて鳴り、鳴り始めるときに知らせ�
   }
 });
 
-async function reviewed(t) {
-  const place = await site(t, "<p>前の文。人気のない道。</p><p>市場へ行く。後の文。</p>");
+async function reviewed(t, { article = "<p>前の文。人気のない道。</p><p>市場へ行く。後の文。</p>", rows } = {}) {
+  const place = await site(t, article);
+  if (rows) await place.save(rows);
   const known = { "前の文。": ["マ'エノ/ブ'ン", "まえのぶん"], "人気のない道。": ["ニンキノ/ナ'イ/ミチ", "ひとけのないみち"],
                   "市場へ行く。": ["{市場:シジョウ}エ/イク", "いちばえいく"], "イチバへ行く。": ["", "いちばえいく"], "後の文。": ["ア'トノ/ブ'ン", "あとのぶん"] };
   await check(place.page, { load: async () => fakeReaders(known), print() {} });
@@ -250,6 +304,45 @@ test("確認画面で語を選んで読みを足すと、読み直して確認�
   assert.equal(await readFile(join(dir, "yomifuda.words.tsv"), "utf8"), "chibi-yomi-words 3\n市場\tイ'チバ\n");
   const { by, reading: saved } = (await entries())[2];
   assert.ok(by === "agreed" && saved.startsWith("イ'チバエ/"), saved);
+});
+
+test("確認画面で同じ文の 2 つ目を決めると、2 つ目の行だけが変わる", async (t) => {
+  const { url, entries } = await reviewed(t, { article: "<p>市場へ行く。前の文。市場へ行く。</p>" });
+  const page = await open(t, url);
+  await page.getByLabel("読み: 市場へ行く。").nth(1).fill("イ'チバエ/イク。");
+  await page.getByLabel("読み: 市場へ行く。").nth(1).press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 1);
+  assert.deepEqual((await entries()).map(({ by, reading }) => [by, reading]), [["pending", undefined], ["agreed", "マ'エノ/ブ'ン。"], ["writer", "イ'チバエ/イク。"]]);
+});
+
+test("確認画面は、前に決めた読みを見せて欄に入れられ、同じ文の読みが 1 つならはじめから入れ、いくつもあれば選ぶまで決めない", async (t) => {
+  const writer = (text, reading) => ({ text, reading, by: "writer" });
+  const { url, entries } = await reviewed(t, {
+    article: "<p>前の文。</p><p>市場へ行く。</p><p>人気のない道。</p><p>イチバへ行く。</p><p>後の文。</p>",
+    rows: [writer("前の文。", "ゼ'ンノ/ブ'ン。"), writer("前の文。", "マエノ/ブン。"), writer("市場へ行く。", "イ'チバエ/イク。"), writer("人気のない、道。", "ヒトケ'ノ/ナ'イ/ミチ。"),
+           writer("イチバへ行く。", "イ'チバエ/イク。"), writer("後の文。", "ア'トノ/ブ'ン。"), { text: "後の文。", reading: "ノチノ/ブ'ン。", by: "agreed" }],
+  });
+  const page = await open(t, url);
+  await page.locator("#list form").first().waitFor();
+  assert.deepEqual(await page.locator("#list form .text").allTextContents(), ["前の文。", "人気のない道。", "後の文。"]);
+  const [several, edited, same] = ["前の文。", "人気のない道。", "後の文。"].map((text) => page.locator("#list form", { has: page.getByLabel(`読み: ${text}`) }));
+  assert.equal(await same.locator("input[type=text]").inputValue(), "ア'トノ/ブ'ン。");
+
+  assert.equal(await several.locator("input[type=text]").inputValue(), "");
+  assert.equal(await several.locator(":checked").count(), 0);
+  await several.locator("input[type=text]").press("Enter");
+  await several.getByText(/前に決めた読みがいくつもあります/).waitFor();
+  assert.equal((await entries())[0].by, "pending");
+  await several.getByRole("button", { name: "前に決めた読みを欄に入れる: マエノ/ブン。" }).click();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 2);
+
+  assert.match(await edited.textContent(), /直す前の文: 人気のない、道。/);
+  assert.equal(await edited.locator("input[type=text]").inputValue(), "ヒトケノナイミチ。");
+  await edited.getByRole("button", { name: /前に決めた読みを欄に入れる/ }).click();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 1);
+  assert.deepEqual((await entries()).slice(0, 3), [writer("前の文。", "マエノ/ブン。"), writer("市場へ行く。", "イ'チバエ/イク。"), writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。")]);
 });
 
 test("確認画面は、すべての文に切り替えて、一致した文も直せる。聴けないときは理由を出す", async (t) => {

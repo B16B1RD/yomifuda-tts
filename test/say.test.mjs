@@ -36,6 +36,14 @@ test("分けた塊は句の途中で切れず、上限に収まるだけまと�
   assert.throws(() => split("アイウエオカキクケコ。", fits), /長すぎて/);
 });
 
+test("声と速さは、分けた塊のどれにも届く", () => {
+  const speaker = speakerOf(30), options = [], synthesize = speaker.synthesize.bind(speaker);
+  speaker.synthesize = (utterance, given) => { options.push(given); return synthesize(utterance, given); };
+  say(speaker, { layer1, limitPeak }, "アサ'ノ/ミチオ/アル'イテ/エキエ_ト'リガ/ナイテ。", { voice: "mio", speed: 1.2 });
+  assert.ok(options.length > 1);
+  for (const given of options) assert.deepEqual(given, { voice: "mio", speed: 1.2 });
+});
+
 test("音が割れる文は、文ごとに小さくする", () => {
   const speaker = speakerOf();
   speaker.synthesizer.synthesize = () => Float32Array.of(0.5, -2);

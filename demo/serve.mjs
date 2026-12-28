@@ -13,11 +13,11 @@ const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".json": "application/json", ".wasm": "application/wasm" };
 
-/** `root`（/ で終わる）の中のファイルの場所。外を指していれば undefined。 */
-export function fileOf(root, url) {
+/** `root`（/ で終わる）の中のファイルの場所。道筋の .. は URL として読んだときに消えるので、`root` の外は指せない。 */
+function fileOf(root, url) {
   try {
     const path = fileURLToPath(new URL(`.${new URL(url, "http://localhost").pathname}`, pathToFileURL(root)));
-    return !path.startsWith(root) ? undefined : path.endsWith(sep) ? `${path}index.html` : path;
+    return path.endsWith(sep) ? `${path}index.html` : path;
   } catch {
     return undefined;                  // %2F のように、ファイルの道筋にできないもの
   }

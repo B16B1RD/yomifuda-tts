@@ -43,9 +43,9 @@ test("厳しい比べ方では、長音の書き方の違いも誤読と食い�
 test("イウ と ユウ は、正解とも 2 つの読みどうしでも、同じ比べ方で比べる", () => {
   const rows = itaRows(["a:一,ユー。", "b:二,ユー。", "c:三,ヒトケ。"].join("\n"));
   const given = answers(["イウ。", "ユー。"], ["イウ。", "イウ。"], ["ニンキ。", "シジョー。"]);
-  const counts = (rule) => { const { wrong, found, pending, neither } = score(rows, given, rule); return { wrong, found, pending, neither }; };
-  assert.deepEqual(counts(RULES.iu), { wrong: 1, found: 1, pending: 1, neither: 1 });
-  assert.deepEqual(counts(RULES.apart), { wrong: 3, found: 2, pending: 2, neither: 1 });
+  const counts = (rule) => { const { wrong, found, pending, onlyMecari, neither } = score(rows, given, rule); return { wrong, found, pending, onlyMecari, neither }; };
+  assert.deepEqual(counts(RULES.iu), { wrong: 1, found: 1, pending: 1, onlyMecari: 0, neither: 1 });
+  assert.deepEqual(counts(RULES.apart), { wrong: 3, found: 2, pending: 2, onlyMecari: 1, neither: 1 });
 });
 
 test("見逃しの差は、違う所だけを示す", () => {

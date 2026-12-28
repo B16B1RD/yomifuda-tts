@@ -90,10 +90,9 @@ export function rubyWords({ rubies }) {
 export function findWords(text, words) {
   const readings = new Map(words.map(([word, reading]) => [keyOf(word), reading]));
   const longest = Math.max(0, ...Array.from(readings.keys(), (key) => key.length));
-  // 英語の語は、ASCII の英字だけの連なりの全体に当てる。
+  // 英語の語は、英字の連なりの全体にだけ当てる。
   const starts = new Set(), ends = new Set();
   for (const { 0: run, index } of text.matchAll(LETTERS)) {
-    if (!/^[A-Za-z]+$/.test(run)) continue;
     starts.add(index);
     ends.add(index + run.length);
   }

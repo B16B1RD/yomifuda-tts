@@ -103,7 +103,7 @@ export function withBars(kana) {
   let before;
   return units(kana).map(({ kana: written, phones }) => {
     const long = lengthens(before, phones);
-    before = long ? undefined : vowelOf(phones);                // ケイイ は ケーイ
+    before = vowelOf(phones);
     return long ? "ー" : written;
   }).join("");
 }

@@ -16,8 +16,14 @@ rt { font-size: 0.55em; }
 aside { margin: 1.5rem 0; padding: 0.25rem 1.25rem; border-inline-start: 3px solid var(--line); }
 .credit, footer { color: var(--soft); font-size: 0.875rem; }
 footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
-/* 長い記事の途中でも、止めたり続けたりできるようにする。 */
-yomifuda-player { position: sticky; top: 0; z-index: 1; padding-block: 0.625rem; background: var(--ground); border-bottom: 1px solid var(--line); }
+/* 長い記事の途中でも、止めたり続けたり、声を変えたりできるようにする。 */
+.listen { position: sticky; top: 0; z-index: 1; display: flex; gap: 1rem; margin-block: 1em; padding-block: 0.625rem; background: var(--ground);
+  border-bottom: 1px solid var(--line); }
+.listen yomifuda-player { flex: 1; margin: 0; }
+.listen label { white-space: nowrap; }
+.listen select { min-height: 2.75em; padding-inline: 0.5em; font: inherit; color: inherit; background: var(--ground);
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 0.5em; }
+.listen select:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .articles { list-style: none; padding: 0; }
 .articles li { margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .articles li > a { font-size: 1.125rem; font-weight: 600; }

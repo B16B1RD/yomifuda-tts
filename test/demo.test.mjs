@@ -72,7 +72,7 @@ async function built(t) {
 
 test("公開物には、読者に要るファイルだけがある", async (t) => {
   const { out, paths } = await built(t);
-  const wanted = [...PAGES, "article.css", ...ARTICLES.map((name) => `${name}.yomi.json`), ...[...(await files()).keys(), VOICE_PATH].map((path) => `yomifuda/${path}`)];
+  const wanted = [...PAGES, "article.css", "voice.mjs", ...ARTICLES.map((name) => `${name}.yomi.json`), ...[...(await files()).keys(), VOICE_PATH].map((path) => `yomifuda/${path}`)];
   assert.deepEqual(paths, wanted.sort());
   // upload-pages-artifact は、ドットで始まる名のファイルを送らない。
   assert.deepEqual(paths.filter((path) => /(^|\/)\./.test(path)), []);
@@ -96,9 +96,9 @@ test("公開物のページの参照は、サイトの下の道筋に置いて�
         reached.push({ element, path });
       }
     }
-    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。
+    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。声の欄は voice.mjs で動く。
     const needed = name === "index.html" ? ARTICLES.map((article) => ["a", `${article}.html`])
-      : [['script[type="module"]', "yomifuda/yomifuda.mjs"], ["yomifuda-player", name.replace(".html", ".yomi.json")]];
+      : [['script[type="module"]', "yomifuda/yomifuda.mjs"], ['script[type="module"]', "voice.mjs"], ["yomifuda-player", name.replace(".html", ".yomi.json")]];
     for (const [selector, path] of [["link", "article.css"], ...needed]) {
       assert.ok(reached.some((to) => to.path === path && to.element.matches(selector)), `${name} の ${selector} から、${path} を参照していない`);
     }

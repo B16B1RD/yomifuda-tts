@@ -6,9 +6,13 @@
 <title>茶わんの湯</title>
 <link rel="stylesheet" href="article.css">
 <script type="module" src="yomifuda/yomifuda.mjs"></script>
+<script type="module" src="voice.mjs"></script>
 </head>
 <body>
+<div class="listen">
 <yomifuda-player for="article" readings="chawan.yomi.json" voice="mio"></yomifuda-player>
+<label>声 <select id="voice"><option>mio</option><option>yamato</option></select></label>
+</div>
 <article id="article">
 <h1>茶わんの湯</h1>
 <p>ここに茶わんが一つあります。中には熱い湯がいっぱいはいっております。ただそれだけではなんのおもしろみもなく不思議もないようですが、よく気をつけて見ていると、だんだんにいろいろの微細なことが目につき、さまざまの疑問が起こって来るはずです。ただ一ぱいのこの湯でも、自然の現象を観察し研究することの好きな人には、なかなかおもしろい<ruby>見物<rt>みもの</rt></ruby>です。</p>

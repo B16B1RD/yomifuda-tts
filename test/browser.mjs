@@ -4,14 +4,16 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import test, { after, before } from "node:test";
 import { parseHTML } from "linkedom";
+import { build } from "../demo/build.mjs";
+import { ARTICLES, serveFiles } from "../demo/serve.mjs";
 import { check } from "../src/check.mjs";
 import { publish } from "../src/publish.mjs";
 import { review } from "../src/review.mjs";
 import { collect } from "../web/text.mjs";
-import { fakeReaders, site } from "./fake.mjs";
+import { fakeReaders, site, temporary } from "./fake.mjs";
 
 let playwright;
 try {
@@ -336,6 +338,47 @@ test("同じ声を入れ直しても、読み直さない。無い声にする�
   await page.evaluate(() => { levels.length = 0; });
   await page.waitForTimeout(700);
   assert.deepEqual(await heard(page), []);
+});
+
+test("デモの記事では、声の欄で声を選べ、欄はスクロールしても残り、狭い画面でもはみ出さない", async (t) => {
+  const dir = await temporary(t), out = join(dir, "site"), model = join(dir, "voice.gguf");
+  await writeFile(model, "偽の声");
+  await build(out, { voice: async () => model });
+  await writeFile(join(out, "yomifuda/chibi-runtime/js/tts.mjs"), FAKE_RUNTIME);
+  const { url, close } = await serveFiles(out + sep);
+  t.after(close);
+  for (const name of ARTICLES) {
+    const page = await open(t, `${url}${name}.html`, { viewport: { width: 360, height: 640 } });
+    const player = page.locator("yomifuda-player"), select = page.getByRole("combobox", { name: "声", exact: true }), button = page.getByRole("button");
+    assert.deepEqual(await select.locator("option").allTextContents(), ["mio", "yamato"]);
+    assert.equal(await select.inputValue(), "mio");
+    assert.equal(await player.getAttribute("voice"), "mio");
+    // キーボードだけで、ボタンの次の欄へ進んで選ぶ。
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await until(page, "playing");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("y");
+    assert.equal(await select.inputValue(), "yamato");
+    assert.equal(await player.getAttribute("voice"), "yamato");
+    await button.click();
+    await until(page, "paused");
+
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} が横にはみ出す`);
+    const [left, right] = [await button.boundingBox(), await select.boundingBox()];
+    for (const box of [left, right]) assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 200, `${name} ${JSON.stringify(box)}`);
+    assert.ok(left.x + left.width <= right.x, `${name} のボタンと欄が重なる`);
+
+    // 欄の値をブラウザが戻しても戻さなくても、欄と声はそろっている。
+    const agree = async () => assert.equal(await player.getAttribute("voice"), await select.inputValue(), name);
+    await page.reload();
+    await agree();
+    await select.selectOption("yamato");
+    await page.goto(`${url}index.html`);
+    await page.goBack();
+    await agree();
+  }
 });
 
 test("声が壊れていれば理由を出して、もう一度試せる。そこまでに、読み手のモデルを取りに行かない", async (t) => {

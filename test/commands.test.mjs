@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { voiceModel } from "../src/models.mjs";
+import { ensure, voiceModel } from "../src/models.mjs";
 import { check } from "../src/check.mjs";
 import { publish, VOICE_PATH } from "../src/publish.mjs";
 import { review } from "../src/review.mjs";
@@ -442,7 +442,7 @@ async function emptyCache(t) {
 
 const filesIn = async (dir) => (await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => name);
 
-test("モデルを取れなかったときも、途中で切れたときも、書きかけを残さない", async (t) => {
+test("モデルを取れなかったときも、途中で切れたときも、書き込みに失敗したときも、書きかけを残さない", async (t) => {
   const dir = await emptyCache(t), { fetch } = globalThis;
   t.after(() => { globalThis.fetch = fetch; });
   for (const response of [() => new Response("", { status: 503 }), () => new Response("途中まで")]) {
@@ -450,6 +450,10 @@ test("モデルを取れなかったときも、途中で切れたときも、�
     await assert.rejects(voiceModel(), /モデルを取れませんでした.*chibi-tts-int4\.gguf/);
     assert.deepEqual(await filesIn(dir), []);
   }
+  // 中身の途中で止まる書き込み。ディスクがいっぱいになったときの代わり。
+  const cut = async function* () { yield "途中まで"; throw new Error("書けない"); };
+  await assert.rejects(ensure({ path: join("fake", "model.gguf"), size: 1, get: async () => cut() }), /書けない/);
+  assert.deepEqual(await filesIn(dir), []);
   const file = join(dir, "yomifuda-tts", VOICE_PATH);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, "壊れたファイル");

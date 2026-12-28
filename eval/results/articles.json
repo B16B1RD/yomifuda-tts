@@ -41,13 +41,14 @@
     "helped": {
       "pending": 10,
       "pendingLetters": 478,
-      "chosen": 9,
+      "chosen": 2,
+      "touched": 7,
       "written": 1,
       "corrected": 6,
       "correctedSounds": 2
     },
-    "bytes": 30214,
-    "gzip": 9095
+    "bytes": 30801,
+    "gzip": 9278
   },
   {
     "name": "kubernetes",
@@ -65,13 +66,14 @@
     "helped": {
       "pending": 11,
       "pendingLetters": 767,
-      "chosen": 9,
+      "chosen": 5,
+      "touched": 4,
       "written": 2,
       "corrected": 1,
       "correctedSounds": 1
     },
-    "bytes": 43929,
-    "gzip": 12694
+    "bytes": 47622,
+    "gzip": 13171
   },
   {
     "name": "opensource",
@@ -79,13 +81,18 @@
     "sentences": 112,
     "letters": 5277,
     "plain": {
-      "misread": 9,
-      "found": 7,
+      "misread": 12,
+      "found": 9,
       "missed": [
         {
           "text": "メッセージ作成についてより深掘りするために、 Mozilla の \"Personas and Pathways\" に目を通してみましょう。",
           "misread": "「深掘り」をフカホリ",
           "chibi-yomi": "メッセージサ'クセーニ/ツ'イテヨリ/フカ'/ホリスルタメニ_モ'ジラノ_パーソナス/ア'ンド/パスウェイズ_ニ/メ'ヲ/ト'オシテミマショー。"
+        },
+        {
+          "text": "Django の共同作者の @adrianholovaty は、 「ウェブサイトを作ったことは Django の初期段階でやったことの中で圧倒的に最善のことでした」 と言っています。",
+          "misread": "Adrian（エイドリアン）をアドリアン",
+          "chibi-yomi": "ジャ'ンゴノ/キョードーサ'クシャノ/ア'ット/アドリアンホロバティワ_ウェブサ'イトヲ/ツク'ッタコトワ/ジャ'ンゴノ/ショキダ'ンカイデ/ヤッタ'コトノナカデ/アットーテキニ/サイゼンノコ'トデシタ_ト/イッテイマ'ス。"
         },
         {
           "text": "私は JSConf のメンバーに JSConf EU で発表する枠をもらえるようにお願いをしました。",
@@ -95,17 +102,18 @@
       ],
       "pending": 17,
       "pendingLetters": 915,
-      "pendingRight": 10
+      "pendingRight": 8
     },
     "helped": {
       "pending": 15,
       "pendingLetters": 870,
-      "chosen": 8,
+      "chosen": 2,
+      "touched": 6,
       "written": 7,
       "corrected": 2,
       "correctedSounds": 2
     },
-    "bytes": 38128,
-    "gzip": 10258
+    "bytes": 38408,
+    "gzip": 10333
   }
 ]

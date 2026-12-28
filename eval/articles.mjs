@@ -3,6 +3,7 @@
 //   node eval/articles.mjs [--out <結果の置き場>]
 //
 // judged/*.json は、ルビも語の読みも使わない chibi-yomi の読みを、Claude が 1 文ずつ読んで判定したもの。misread が null なら誤読なし。
+// also は、commit した読みと音が違っても誤読としない理由（どちらの読みも通る）。
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,9 +34,20 @@ async function measure(name, readers) {
 
   const decided = rowsOf(page);
   if (!decided.every((row) => row && row.by !== "pending")) throw new Failure(`demo/${name}.yomi.json の読みが決まっていません。`);
-  const helped = page.sentences.map((sentence, i) => ({ ...entryOf(readers, sentence.text, wordsOf(dictionary, sentence)), decided: decided[i] }));
+  // 正しいとして配る読みと食い違うのに、誤読に数えていない文があれば、見逃しを少なく数えてしまう。
+  plain.forEach(({ text, misread, "chibi-yomi": yomi }, i) => {
+    if (!misread && !judged.get(text).also && !sameReading(yomi, decided[i].reading)) {
+      throw new Failure(`eval/judged/${name}.json では誤読なしですが、demo/${name}.yomi.json の読みと音が違います。misread か also を書いてください。\n${text}`);
+    }
+  });
+  const entry = (sentence) => {
+    const words = wordsOf(dictionary, sentence);
+    return entryOf(sentence.text, words, read(readers, sentence.text, words));
+  };
+  const helped = page.sentences.map((sentence, i) => ({ ...entry(sentence), decided: decided[i] }));
   const waiting = helped.filter(({ by }) => by === "pending");
-  const chosen = waiting.filter(({ candidates, decided: { reading } }) => Object.values(candidates).some((candidate) => sameReading(candidate, reading)));
+  const some = (test) => waiting.filter(({ candidates, decided: { reading } }) => Object.values(candidates).some((candidate) => test(candidate, reading))).length;
+  const chosen = some((candidate, reading) => candidate === reading), sounds = some(sameReading);
   const corrected = helped.filter((row) => row.by === "agreed" && row.decided.by === "writer");
   const file = await readFile(page.readings);
   return {
@@ -43,7 +55,7 @@ async function measure(name, readers) {
     plain: { misread: wrong.length, found: wrong.filter(({ pending }) => pending).length,
              missed: wrong.filter(({ pending }) => !pending).map(({ text, misread, "chibi-yomi": yomi }) => ({ text, misread, "chibi-yomi": yomi })),
              pending: seen.length, pendingLetters: letters(texts(seen)), pendingRight: seen.filter(({ misread }) => !misread).length },
-    helped: { pending: waiting.length, pendingLetters: letters(texts(waiting)), chosen: chosen.length, written: waiting.length - chosen.length,
+    helped: { pending: waiting.length, pendingLetters: letters(texts(waiting)), chosen, touched: sounds - chosen, written: waiting.length - sounds,
               corrected: corrected.length, correctedSounds: corrected.filter(({ reading, decided: right }) => !sameReading(reading, right.reading)).length },
     bytes: file.length, gzip: gzipSync(file, { level: 9 }).length,
   };
@@ -61,14 +73,18 @@ function report(results) {
     row("見る文のうち、誤読でなかった文", ({ plain }) => plain.pendingRight),
     row("**ルビと demo/yomifuda.words.tsv を使ったとき**", () => ""),
     row("書き手が見る文", ({ helped }) => helped.pending), row("書き手が見る字", ({ helped }) => helped.pendingLetters),
-    row("候補を選ぶだけで済む文", ({ helped }) => helped.chosen), row("手で直す文", ({ helped }) => helped.written),
+    row("候補のまま選んだ文", ({ helped }) => helped.chosen), row("音は候補と同じで、アクセントか区切りだけ直した文", ({ helped }) => helped.touched),
+    row("音を直した文", ({ helped }) => helped.written),
     row("一致していたが、全文を見て直した文", ({ helped }) => helped.corrected), row("そのうち、音の違う文", ({ helped }) => helped.correctedSounds),
     row("**読みのファイル**", () => ""), row("そのまま", ({ bytes }) => kb(bytes)), row("gzip", ({ gzip }) => kb(gzip)),
   ].join("\n");
   const missed = results.map(({ title, plain }) => `## 見逃した文: ${title}（${plain.missed.length} 文）\n\n`
     + (plain.missed.map((m) => `- ${m.text}\n  - ${m.misread}\n  - 2 つの読みが一致: \`${m["chibi-yomi"]}\``).join("\n") || "ありません。")).join("\n\n");
-  return `# 3 本の記事で見つけた誤読と、書き手の手間\n\n${table}\n\n誤読かどうかは、Claude が 1 文ずつ読んで判定した（eval/judged/）。人が聴いて確かめたものではなく、アクセントの違いは数えない。`
-    + `「候補を選ぶだけで済む」は、commit した読みと音が同じ候補があること。イウ と ユウ、オウ と オー の違いは、同じ音とみなす。語の読みは、この 3 本の食い違いを見て決めたので、ほかの記事でも同じだけ減るとは言えない。\n\n${missed}\n`;
+  return `# 3 本の記事で見つけた誤読と、書き手の手間\n\n${table}\n\n誤読かどうかは、Claude が 1 文ずつ読んで判定した（eval/judged/）。人が聴いて確かめたものではない。判定の基準は次のとおり。\n\n`
+    + `- 音の違いだけを見る。アクセントと、句の切り方の違いは誤読に数えない。\n`
+    + `- どちらの読みも通る語（既存 の キソン と キゾン など）は、commit した読みと違っても誤読に数えない。理由は判定の also にある。\n`
+    + `- 人・会社・催しなどの名前は、commit した読みを正しいとし、音が違えば誤読に数える。\n\n`
+    + `書き手が決めた読みは、commit した読みのファイルのもの。イウ と ユウ、オウ と オー の違いは、同じ音とみなす。語の読みは、この 3 本の食い違いを見て決めたので、ほかの記事でも同じだけ減るとは言えない。\n\n${missed}\n`;
 }
 
 try {

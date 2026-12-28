@@ -1,0 +1,19 @@
+{
+  "name": "yomifuda-tts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "日本語の Web ページに、書き手が確かめた読みで読み上げる機能を足す（chibi-tts の非公式の派生）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "yomifuda": "bin/yomifuda.mjs" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": {
+    "chibi-runtime": "0.6.0",
+    "chibi-runtime-mecari": "0.1.1",
+    "linkedom": "0.18.15"
+  }
+}

@@ -268,7 +268,6 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 
 - 人の名前（Nyman・Holovaty・Marz・pazdera・jhamrick・Reinhard・shazow）は、つづりからの推測です。
 - 用語の一部（JSConf・Kyverno・OOM・OPA・Rego・CEL・/healthz・urllib3）も、公式の読みを確かめていません。
-- 3 本とも、人の耳では通して確かめていません。
 
 ## テストを実行するには
 

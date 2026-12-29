@@ -1,5 +1,6 @@
-// 読者のページと確認画面を、本物の Chromium で押して確かめる。声は偽の worker が、短い音で代わりをする。
-//   npm run test:browser [-- <画面の写しの置き場>]
+// 読者のページと確認画面を、本物のブラウザーで押して確かめる。声は偽の worker が、短い音で代わりをする。
+//   [TEST_BROWSER=firefox か webkit] npm run test:browser [-- <画面の写しの置き場>]
+// 省くと Chromium。webkit は Playwright が組み立てた WebKit で、Safari そのものではない。
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -15,11 +16,16 @@ import { review } from "../src/review.mjs";
 import { collect } from "../web/text.mjs";
 import { fakeReaders, site, temporary } from "./fake.mjs";
 
+const BROWSER = process.env.TEST_BROWSER ?? "chromium";
+if (!["chromium", "firefox", "webkit"].includes(BROWSER)) {
+  console.error(`TEST_BROWSER="${BROWSER}" は使えません。chromium、firefox、webkit のどれかにしてください。`);
+  process.exit(2);
+}
 let playwright;
 try {
   playwright = createRequire(import.meta.url)("playwright");
 } catch {
-  console.error("Playwright が無いので、ブラウザーのテストを流せません。npm install --no-save playwright && npx playwright install chromium の後、もう一度実行してください。");
+  console.error(`Playwright が無いので、ブラウザーのテストを流せません。npm install --no-save playwright && npx playwright install ${BROWSER} の後、もう一度実行してください。`);
   process.exit(2);
 }
 
@@ -55,7 +61,7 @@ const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/ja
 const tests = [], test = (...given) => tests.push(given);
 
 let browser;
-before(async () => { browser = await playwright.chromium.launch(); });
+before(async () => { browser = await playwright[BROWSER].launch(); });
 after(() => browser?.close());
 
 /** 配ったページを出し、要求の道筋を残す。`worker` は worker.mjs を、`runtime` は chibi-runtime の tts.mjs を差し替える。 */
@@ -156,7 +162,12 @@ test("読み終わるまで、配信元の外にも、読み手のモデルに�
   assert.ok(page.requests.some((path) => path.endsWith("/say.mjs")), "worker の import が数えられていない");
   assert.deepEqual(unwanted(page), []);
   // この数え方で、worker の中からの要求も、つながらない要求も見えること。
-  const missing = [new URL("/models/chibi-yomi/none", url).href, "http://127.0.0.1:1/none"];
+  // 1 番のような決まったポートは、Firefox と WebKit では要求として数えられないので、閉じたばかりのポートを使う。
+  const closed = createServer();
+  await new Promise((done) => closed.listen(0, "127.0.0.1", done));
+  const { port } = closed.address();
+  await new Promise((done) => closed.close(done));
+  const missing = [new URL("/models/chibi-yomi/none", url).href, `http://127.0.0.1:${port}/none`];
   await page.evaluate((urls) => new Promise((done) => {
     const code = `Promise.allSettled(${JSON.stringify(urls)}.map((url) => fetch(url))).then(() => postMessage(0))`;
     new Worker(URL.createObjectURL(new Blob([code]))).onmessage = done;
@@ -516,10 +527,12 @@ test("デモの記事の操作の帯は、SCREENS のどの大きさでも、は
   await failed.getByRole("button").click();
   await failed.getByRole("button", { name: "もう一度試す" }).waitFor();
   for (const page of [playing, failed]) {
-    const settings = await page.context().newCDPSession(page);
+    // ブラウザーの文字の大きさは、Chromium でだけ変えられる。ほかでは、文字が 100% の画面だけを見る。
+    const settings = BROWSER === "chromium" ? await page.context().newCDPSession(page) : null;
     for (const [width, height, percent, stays] of SCREENS) {
+      if (!settings && percent !== 100) continue;
       await page.setViewportSize({ width, height });
-      await settings.send("Page.setFontSizes", { fontSizes: { standard: 16 * percent / 100 } });
+      await settings?.send("Page.setFontSizes", { fontSizes: { standard: 16 * percent / 100 } });
       await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
       const seen = await page.evaluate(() => {
         const bar = document.querySelector(".listen").getBoundingClientRect(), button = document.querySelector("yomifuda-player").shadowRoot.querySelector("button");
@@ -772,4 +785,5 @@ test("明るい地でも暗い地でも、画面を写せる", async (t) => {
   }
 });
 
-describe("ブラウザー", { concurrency: 6 }, () => { for (const given of tests) it(...given); });
+// WebKit は、いくつものページで同時に AudioWorklet（hear の耳）を始めると固まることがあるので、並べる数を減らす。
+describe(BROWSER, { concurrency: BROWSER === "webkit" ? 2 : 6 }, () => { for (const given of tests) it(...given); });

@@ -34,7 +34,7 @@
 ## デモを動かす
 
 実際の記事 3 本（随筆、技術ブログ、オープンソースの手引き）を、確かめた読みで読み上げます。
-Chrome などの Chromium 系のブラウザーで次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
+Chrome か Firefox で次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
 
 **<https://b16b1rd.github.io/yomifuda-tts/>**
 
@@ -43,7 +43,7 @@ Chrome などの Chromium 系のブラウザーで次の URL を開いてくだ�
 
 ### 手元で動かす
 
-用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome などの Chromium 系のブラウザーです。
+用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome か Firefox です。
 
 ```sh
 git clone https://github.com/B16B1RD/yomifuda-tts.git
@@ -192,7 +192,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'
   ```
 
-読者のブラウザーのうち、動くことを確かめたのは Chromium だけです。Safari と Firefox では確かめていません。
+読み上げが動くことは、Linux の Chromium、Firefox 155、WebKit 26.6 で確かめました。WebKit は Safari の中で動いているエンジンです。Safari そのものと、iPhone や iPad では確かめていません。
 
 ### 文章を直したとき
 
@@ -264,7 +264,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
 - 記事の初めから順に読みます。途中の文を選んで始めることはできません。
-- 動くことを確かめたブラウザーは Chromium だけです。Safari と Firefox、読み上げソフトでは確かめていません。
+- Safari そのものと、iPhone や iPad、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
 
@@ -280,6 +280,13 @@ npm run test:browser
 ```
 
 どちらも、モデルは不要です。`npm run test:browser` には [Playwright](https://playwright.dev/) が必要です。入れ方は[測り直すには](docs/evaluation.md#測り直すには)にあります。
+
+`npm run test:browser` は Chromium で動きます。Firefox と WebKit で流すには、先に `npx playwright install firefox webkit` を実行します。流すときは、次のように指定します。
+
+```sh
+TEST_BROWSER=firefox npm run test:browser
+TEST_BROWSER=webkit npm run test:browser
+```
 
 ## 出典と敬意
 

@@ -70,14 +70,10 @@ npm run demo
 
 ## 自分のページに足す
 
-npm には公開していません。[手元で動かす](#手元で動かす)のとおりにこのリポジトリを clone し、`npm ci` まで済ませて使います。
-ページはどこに置いてあってもかまいません。この節の例では、`yomifuda-tts` の隣に `my-site` というディレクトリを作ります。
+`npx` で GitHub から直接取って動かします。clone は不要です。
+用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chrome などの Chromium 系のブラウザーです。
 
-```text
-yomifuda-tts/     … clone したもの
-my-site/
-  article.html    … 自分のページ
-```
+ページはどこに置いてあってもかまいません。この節の例では、`my-site` というディレクトリに `article.html` を置きます。コマンドは、どれも `my-site` の中で実行します。
 
 ### 1. ページに 2 行を足す
 
@@ -113,12 +109,12 @@ my-site/
 
 ### 2. 疑わしい文を選び出す（check）
 
-`my-site` の中で実行します。
-
 ```sh
-cd ../my-site
-node ../yomifuda-tts/bin/yomifuda.mjs check article.html
+npx --allow-git=root github:B16B1RD/yomifuda-tts check article.html
 ```
+
+初めの 1 回は、npx が `Ok to proceed? (y)` と確認するので、`y` を入力して進みます。
+`--allow-git=root` は、Git からの取得を npx に許す指定です。npm 12 は、これが無いと `EALLOWGIT` のエラーで止まります。npm 10 と 11 では、付けたままで動きます。
 
 初めの 1 回だけ、2 つの読み手のモデル（合わせて 32.3 MB）を huggingface.co からダウンロードします。上の例では、次のように出ます。
 
@@ -133,12 +129,12 @@ node ../yomifuda-tts/bin/yomifuda.mjs check article.html
 ```
 
 読みは `article.yomi.json` に書かれます。1 文が 1 行なので、Git で管理すると、変わった読みが差分で分かります。
-なお、表示の最後の `yomifuda review …` は、`node ../yomifuda-tts/bin/yomifuda.mjs review …` のことです。
+なお、表示の最後の `yomifuda review …` は、`npx --allow-git=root github:B16B1RD/yomifuda-tts review …` のことです。
 
 ### 3. 読みを決める（review）
 
 ```sh
-node ../yomifuda-tts/bin/yomifuda.mjs review article.html
+npx --allow-git=root github:B16B1RD/yomifuda-tts review article.html
 ```
 
 出てきた URL をブラウザーで開きます。この画面は、自分のパソコンの中だけで動きます。確認待ちの文ごとに、次のように決めます。
@@ -161,7 +157,7 @@ check で出た例の文は、2 つの読みが半分ずつ正しいので、欄
 ### 4. 配るファイルを書き出す（publish）
 
 ```sh
-node ../yomifuda-tts/bin/yomifuda.mjs publish article.html yomifuda
+npx --allow-git=root github:B16B1RD/yomifuda-tts publish article.html yomifuda
 ```
 
 `yomifuda/` に、読み上げのプログラムと声のモデルが置かれます（25 個、合わせて約 3.6 MB）。

@@ -36,7 +36,7 @@
 ## デモを動かす
 
 実際の記事 3 本（随筆、技術ブログ、オープンソースの手引き）を、確かめた読みで読み上げます。
-Chrome などの Chromium 系のブラウザーで次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
+Chrome や Edge などの Chromium 系のブラウザーか、Firefox で次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
 
 **<https://b16b1rd.github.io/yomifuda-tts/>**
 
@@ -45,7 +45,7 @@ Chrome などの Chromium 系のブラウザーで次の URL を開いてくだ�
 
 ### 手元で動かす
 
-用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome などの Chromium 系のブラウザーです。
+用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chromium 系のブラウザーか Firefox です。
 
 ```sh
 git clone https://github.com/B16B1RD/yomifuda-tts.git
@@ -73,7 +73,7 @@ npm run demo
 ## 自分のページに足す
 
 `npx` で GitHub から直接取って動かします。clone は不要です。
-用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chrome などの Chromium 系のブラウザーです。
+用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chromium 系のブラウザーか Firefox です。
 
 ページはどこに置いてあってもかまいません。この節の例では、`my-site` というディレクトリに `article.html` を置きます。コマンドは、どれも `my-site` の中で実行します。
 
@@ -192,7 +192,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'
   ```
 
-読者のブラウザーのうち、動くことを確かめたのは Chromium だけです。Safari と Firefox では確かめていません。
+読み上げが動くことは、Playwright の Linux 用の Chromium・Firefox・WebKit で確かめました。WebKit は、Safari のもとになっているエンジンです。Safari そのものと、iPhone や iPad では確かめていません。
 
 ### MP3 で配るとき
 
@@ -222,8 +222,8 @@ article.mp3 に書き出しました（3 文、7 秒、0.06 MB）。
 
 文章・読み・声の設定を変えたら、MP3 を作り直します。文章・ルビ・語の読みのファイルを直したときは、check からやり直します。review で読みを決め直したときと、声の設定だけを変えたときは、mp3 だけで足ります。できたファイルで、前の MP3 を置き換えてください。
 
-Chromium では、書き出した MP3 が `<audio>` で再生できることを確かめました。ほかのブラウザーでは確かめていません。
-再生の位置を動かすには、Range リクエスト（ファイルの一部だけを返すこと）に対応したサーバーが必要です。[手元で確かめる](#5-手元で確かめて公開する)ときの `python3 -m http.server` は対応していないので、位置を動かすと初めに戻ります。
+書き出した MP3 が `<audio>` で再生できることは、Playwright の Linux 用の Chromium・Firefox・WebKit で確かめました。Safari そのものと、iPhone や iPad では確かめていません。
+再生の位置を動かすには、Range リクエスト（ファイルの一部だけを返すこと）に対応したサーバーが必要です。[手元で確かめる](#5-手元で確かめて公開する)ときの `python3 -m http.server` は対応していないので、Chromium では、位置を動かすと初めに戻ります。
 
 ### 文章を直したとき
 
@@ -295,7 +295,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
 - 「読み上げる」のボタンは、記事の初めから順に読みます。途中の文を選んで始めることはできません。
-- 動くことを確かめたブラウザーは Chromium だけです。Safari と Firefox、読み上げソフトでは確かめていません。
+- 動くことを確かめたのは、Linux の Chromium・Firefox・WebKit だけです。Safari そのものと、iPhone や iPad、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
 
@@ -310,6 +310,13 @@ npm run test:browser
 ```
 
 どちらも、モデルは不要です。`npm run test:browser` には [Playwright](https://playwright.dev/) が必要です。入れ方は[測り直すには](docs/evaluation.md#測り直すには)にあります。
+
+`npm run test:browser` は Chromium で動きます。Firefox と WebKit で流すには、先に `npx playwright install firefox webkit` を実行します。流すときは、次のように指定します。Firefox のテストは、音を出せる環境でだけ通ります。
+
+```sh
+TEST_BROWSER=firefox npm run test:browser
+TEST_BROWSER=webkit npm run test:browser
+```
 
 ## 出典と敬意
 

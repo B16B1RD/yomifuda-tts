@@ -1,5 +1,8 @@
-// 読者のページと確認画面を、本物の Chromium で押して確かめる。声は偽の worker が、短い音で代わりをする。
-//   npm run test:browser [-- <画面の写しの置き場>]
+// 読者のページと確認画面を、本物のブラウザーで押して確かめる。声は偽の worker が、短い音で代わりをする。
+//   [TEST_BROWSER=firefox か webkit] npm run test:browser [-- <画面の写しの置き場>]
+// 省くと Chromium。webkit は Playwright が組み立てた WebKit で、Safari そのものではない。
+// firefox は音の出口が無いと鳴り始めず、時間切れになる。Linux の webkit は、PulseAudio の仮の出口（module-null-sink）につなぐと
+// 音の時計がときどき止まって落ちるので、そのときは PULSE_SERVER=/nonexistent を付けて外す。
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -15,11 +18,16 @@ import { review } from "../src/review.mjs";
 import { collect } from "../web/text.mjs";
 import { fakeReaders, site, temporary } from "./fake.mjs";
 
+const BROWSER = process.env.TEST_BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit"].includes(BROWSER)) {
+  console.error(`TEST_BROWSER="${BROWSER}" は使えません。chromium、firefox、webkit のどれかにしてください。`);
+  process.exit(2);
+}
 let playwright;
 try {
   playwright = createRequire(import.meta.url)("playwright");
 } catch {
-  console.error("Playwright が無いので、ブラウザーのテストを流せません。npm install --no-save playwright && npx playwright install chromium の後、もう一度実行してください。");
+  console.error(`Playwright が無いので、ブラウザーのテストを流せません。npm install --no-save playwright && npx playwright install ${BROWSER} の後、もう一度実行してください。`);
   process.exit(2);
 }
 
@@ -55,7 +63,7 @@ const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/ja
 const tests = [], test = (...given) => tests.push(given);
 
 let browser;
-before(async () => { browser = await playwright.chromium.launch(); });
+before(async () => { browser = await playwright[BROWSER].launch(); });
 after(() => browser?.close());
 
 /** 配ったページを出し、要求の道筋を残す。`worker` は worker.mjs を、`runtime` は chibi-runtime の tts.mjs を差し替える。 */
@@ -110,11 +118,15 @@ test("押すまで何も取りに行かず、押すと確かめた文だけを�
   const before = await page.locator("article").evaluate((node) => node.outerHTML);
 
   await page.getByRole("button", { name: "読み上げる" }).click();
-  await until(page, "4 終わり。");
-  assert.equal(await page.getByRole("button").textContent(), "一時停止");
+  // 最後の文が鳴っている短い間に、まとめて見る。
+  const last = await page.waitForFunction(() => {
+    if (!globalThis.events.includes("4 終わり。")) return null;
+    const { top, bottom } = document.getElementById("far").getBoundingClientRect();
+    return { button: document.querySelector("yomifuda-player").shadowRoot.querySelector("button").textContent,
+             inView: top >= 0 && bottom <= innerHeight, marked: Array.from(CSS.highlights.get("yomifuda") ?? [], String) };
+  });
   // 画面の外にあった最後の文が、見える所に来ている。
-  assert.ok(await page.locator("#far").evaluate((node) => { const { top, bottom } = node.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; }));
-  assert.deepEqual(await page.evaluate(() => Array.from(CSS.highlights.get("yomifuda"), String)), ["終わり。"]);
+  assert.deepEqual(await last.jsonValue(), { button: "一時停止", inView: true, marked: ["終わり。"] });
   await until(page, "ended");
   assert.deepEqual(await events(page), ["playing", "0 人気の道", "1 今日は晴れ。", "2 東へ 行く。", "4 終わり。", "ended"]);
   assert.equal(await page.getByRole("button").textContent(), "もう一度読み上げる");
@@ -156,7 +168,12 @@ test("読み終わるまで、配信元の外にも、読み手のモデルに�
   assert.ok(page.requests.some((path) => path.endsWith("/say.mjs")), "worker の import が数えられていない");
   assert.deepEqual(unwanted(page), []);
   // この数え方で、worker の中からの要求も、つながらない要求も見えること。
-  const missing = [new URL("/models/chibi-yomi/none", url).href, "http://127.0.0.1:1/none"];
+  // 1 番のような決まったポートは、Firefox と WebKit では要求として数えられないので、閉じたばかりのポートを使う。
+  const closed = createServer();
+  await new Promise((done) => closed.listen(0, "127.0.0.1", done));
+  const { port } = closed.address();
+  await new Promise((done) => closed.close(done));
+  const missing = [new URL("/models/chibi-yomi/none", url).href, `http://127.0.0.1:${port}/none`];
   await page.evaluate((urls) => new Promise((done) => {
     const code = `Promise.allSettled(${JSON.stringify(urls)}.map((url) => fetch(url))).then(() => postMessage(0))`;
     new Worker(URL.createObjectURL(new Blob([code]))).onmessage = done;
@@ -206,7 +223,8 @@ export const load = async () => ({
 });`;
 
 /** 実際にスピーカーへ出た音と、worker に頼んだ文を残す。予約しただけの音や、途中で外した音は、出た音に入らない。 */
-const hear = (page) => page.evaluate(() => {
+// Linux の WebKit は AudioWorklet を使うとページごと固まることがある（131 回鳴らして 10 回。使わなければ 150 回で 0 回）ので、画面のスレッドで聴く。
+const hear = (page) => page.evaluate((onScreenThread) => {
   globalThis.levels = [];
   globalThis.asked = [];
   const { postMessage } = Worker.prototype;
@@ -214,17 +232,35 @@ const hear = (page) => page.evaluate(() => {
     if (message.type === "say") asked.push([message.reading[0], message.voice, message.speed, message.pitch]);
     return postMessage.call(this, message, ...rest);
   };
+  // 何も鳴っていない間も知らせる。同じ文を同じ声で鳴らし直したとき、2 つに分かれて残る。
+  // 音の境目を含む分は、どの音か決められないので数えない。
+  const levelOf = (samples) => (samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null);
   // 音声のスレッドで聴く。画面のスレッドで聴くと、混んだときに聴きもらして、鳴り続けた 1 文が 2 つに割れて残る。
-  const EAR = `registerProcessor("ear", class extends AudioWorkletProcessor {
+  const EAR = `const levelOf = ${levelOf};
+  registerProcessor("ear", class extends AudioWorkletProcessor {
     process([[samples]]) {
-      // 何も鳴っていない間も知らせる。同じ文を同じ声で鳴らし直したとき、2 つに分かれて残る。
-      if (!samples) this.port.postMessage({ level: 0, seconds: 0 });
-      // 音の境目を含む分は、どの音か決められないので数えない。
-      else this.port.postMessage({ level: samples.every((x) => Math.abs(x - samples[0]) < 0.01) ? Math.round(samples[0] * 10) : null, seconds: samples.length / sampleRate });
+      this.port.postMessage(samples ? { level: levelOf(samples), seconds: samples.length / sampleRate } : { level: 0, seconds: 0 });
       return true;
     }
   });`;
   const { connect } = AudioNode.prototype;
+  const listen = async (context) => {
+    if (onScreenThread) {
+      const ear = context.screenEar = context.createScriptProcessor(1024, 1, 1);
+      // 混んで聴きもらした分があっても長さが縮まないように、前に聴いた時からの秒数を数える。
+      let before = null;
+      ear.onaudioprocess = ({ inputBuffer, playbackTime }) => {
+        levels.push({ level: levelOf(inputBuffer.getChannelData(0)), seconds: playbackTime - (before ?? playbackTime) });
+        before = playbackTime;
+      };
+      connect.call(context.ear, ear);
+      return connect.call(ear, context.destination);
+    }
+    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([EAR], { type: "text/javascript" })));
+    const ear = new AudioWorkletNode(context, "ear", { numberOfOutputs: 0 });
+    ear.port.onmessage = ({ data }) => levels.push(data);
+    connect.call(context.ear, ear);
+  };
   AudioNode.prototype.connect = function (to, ...rest) {
     if (to instanceof AudioDestinationNode) connect.call(this, this.context.ear, ...rest);
     return connect.call(this, to, ...rest);
@@ -234,14 +270,10 @@ const hear = (page) => page.evaluate(() => {
     ear = new GainNode(this);
     constructor() {
       super();
-      this.audioWorklet.addModule(URL.createObjectURL(new Blob([EAR], { type: "text/javascript" }))).then(() => {
-        const ear = new AudioWorkletNode(this, "ear", { numberOfOutputs: 0 });
-        ear.port.onmessage = ({ data }) => levels.push(data);
-        connect.call(this.ear, ear);
-      });
+      listen(this);
     }
   };
-});
+}, BROWSER === "webkit");
 /** 聞こえた順の [声, 何番目の文, 終わりまで鳴ったか]。高さを下げた声は、名の前に「低い」が付く。 */
 async function heard(page) {
   const runs = [];
@@ -515,11 +547,14 @@ test("デモの記事の操作の帯は、SCREENS のどの大きさでも、は
   await failed.route("**/worker.mjs", (route) => route.abort());
   await failed.getByRole("button").click();
   await failed.getByRole("button", { name: "もう一度試す" }).waitFor();
+  // ブラウザーの文字の大きさを変える CDP は Chromium にしか無いので、ほかでは 100% の画面だけを見る。
+  if (BROWSER !== "chromium") t.diagnostic(`${BROWSER} では、文字が 100% の画面だけを見る`);
   for (const page of [playing, failed]) {
-    const settings = await page.context().newCDPSession(page);
+    const settings = BROWSER === "chromium" ? await page.context().newCDPSession(page) : null;
     for (const [width, height, percent, stays] of SCREENS) {
+      if (!settings && percent !== 100) continue;
       await page.setViewportSize({ width, height });
-      await settings.send("Page.setFontSizes", { fontSizes: { standard: 16 * percent / 100 } });
+      await settings?.send("Page.setFontSizes", { fontSizes: { standard: 16 * percent / 100 } });
       await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: "instant" }));
       const seen = await page.evaluate(() => {
         const bar = document.querySelector(".listen").getBoundingClientRect(), button = document.querySelector("yomifuda-player").shadowRoot.querySelector("button");
@@ -543,7 +578,8 @@ test("声が壊れていれば理由を出して、もう一度試せる。そ�
   await page.getByRole("button", { name: "もう一度試す" }).waitFor();
   assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*chibi-tts-int4\.gguf/);
   assert.ok(requests.includes("/yomifuda/models/chibi-tts/chibi-runtime/chibi-tts-int4.gguf"));
-  assert.ok(requests.some((path) => path.endsWith("chibi_tts_bg.wasm")));
+  // 声のモデルと .wasm は同時に取りに行くので、.wasm を頼む前に失敗することもある。本物の chibi-runtime を動かしたことは、tts.mjs で見る。
+  assert.ok(requests.includes("/yomifuda/chibi-runtime/js/tts.mjs"));
   assert.deepEqual(unwanted(page), []);
 });
 
@@ -772,4 +808,5 @@ test("明るい地でも暗い地でも、画面を写せる", async (t) => {
   }
 });
 
-describe("ブラウザー", { concurrency: 6 }, () => { for (const given of tests) it(...given); });
+// Chromium のほかは、6 つ並べると混んで、文が鳴っている間に終わるはずの操作が間に合わないことがある。
+describe(BROWSER, { concurrency: BROWSER === "chromium" ? 6 : 2 }, () => { for (const given of tests) it(...given); });

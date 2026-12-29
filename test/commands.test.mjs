@@ -517,6 +517,8 @@ test("使い方の誤りは、理由を標準エラーに出して 2 で終わ�
   await fails(/使い方/);
   await fails(/speak という命令はありません/, "speak");
   await fails(/check の使い方が違います/, "check");
+  await fails(/mp3 の使い方が違います/, "mp3", page);
+  await fails(/\.mp3 で終わる/, "mp3", page, page);
   await fails(/ページがありません/, "check", join(dir, "none.html"));
   await fails(/先に yomifuda check/, "review", page);
   await writeFile(page, html(ARTICLE).replace(/<yomifuda-player.*player>/, ""));
@@ -543,7 +545,7 @@ test("使い方の誤りは、理由を標準エラーに出して 2 で終わ�
   await fails(/の 1 行目を使えません。最初の行は「chibi-yomi-words 3」/, "check", page);
 });
 
-test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちの文があれば publish が 1 で終わる", async (t) => {
+test("CLI は、読みがそろったページをモデル無しで確かめられ、確認待ちの文があれば publish と mp3 が 1 で終わる", async (t) => {
   const { dir, page, save } = await site(t, ARTICLE);
   await save([{ ...DECIDED[0], words: [["晴れ", "ハレ'"]] }, ...DECIDED.slice(1)]);
   await words(dir, "人気\tヒトケ'", "晴れ\tハレ'");
@@ -551,7 +553,9 @@ test("CLI は、読みがそろったページをモデル無しで確かめら�
   assert.equal(checked.code, 0, checked.stderr);
   assert.match(checked.stdout, /全 3 文、変わらない 3、一致 0、確認待ち 0/);
   await save([DECIDED[0], { text: "人気のない道。", by: "pending", candidates: { "chibi-yomi": "ニンキノ。", mecari: "ヒトケノ。" } }, DECIDED[2]]);
-  const { code, stderr } = await cli("publish", page, join(dir, "yomifuda"));
-  assert.equal(code, 1);
-  assert.match(stderr, /人気のない道。\n +確認待ちです/);
+  for (const args of [["publish", page, join(dir, "yomifuda")], ["mp3", page, join(dir, "article.mp3")]]) {
+    const { code, stderr } = await cli(...args);
+    assert.equal(code, 1);
+    assert.match(stderr, /人気のない道。\n +確認待ちです/);
+  }
 });

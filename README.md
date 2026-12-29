@@ -25,6 +25,8 @@
 3. **publish**：読みがすべて決まっていれば、読者に配るファイルを書き出します。
 4. ページに 2 行を足して、読みのファイルと一緒に公開します。
 
+読み上げを [1 つの MP3 に書き出して配る](#mp3-で配るとき)こともできます。
+
 ![確認画面。「人気のない道を歩いて、市場へ行きました。」に、Mecari の「ヒトケ……シジョー」と chibi-yomi の「ニンキ……イチバ」という 2 つの読みが並び、違う所に色が付いている](docs/review.png)
 
 読者のページでは、ボタンを押すと読み上げが始まり、読んでいる文に色が付きます。押されるまでは、読みのファイルも声のモデルも読み込みません。
@@ -192,12 +194,43 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 読者のブラウザーのうち、動くことを確かめたのは Chromium だけです。Safari と Firefox では確かめていません。
 
+### MP3 で配るとき
+
+読み上げの全体を 1 つの MP3 に書き出せます。記事に置く `<audio>`、ダウンロード、ポッドキャストなどに使えます。読者のブラウザーでは、音声を合成しません。
+check と review で読みを決めてから実行します。publish は、MP3 だけを配るなら要りません。
+
+```sh
+npx --allow-git=all github:B16B1RD/yomifuda-tts mp3 article.html article.mp3
+```
+
+上の例のページでは、次のように出ます。
+
+```text
+3 文を合成しています。
+article.mp3 に書き出しました（3 文、7 秒、0.06 MB）。
+ページに置くなら、次の行を足してください。
+<audio controls src="./article.mp3"></audio>
+```
+
+最後の行をページの聴かせたい所に足し、`article.mp3` をページと一緒にサイトに置きます。
+
+- **声・速さ・高さ**：`<yomifuda-player>` の `voice`・`speed`・`pitch` のとおりに話します。
+- **決まっていない文**：1 つでも残っていると、publish と同じようにその文を並べて止まり、何も書きません。
+- **大きさ**：64 kbps なので、1 分で約 0.48 MB です。デモの「茶わんの湯」（10 分 54 秒）は 5.23 MB になりました。
+- **MP3 だけを配るとき**：ページの `<script>` の行と、`article.yomi.json`・`yomifuda/` の公開は不要です。`<yomifuda-player>` の行は、mp3 が声などの設定を調べるのに使うので残してください。`<script>` の行が無ければ、読者のページには何も出ません。
+- **付かないもの**：曲名などの情報（ID3 タグ）と、文ごとの頭出しは付きません。読んでいる文に色を付けることもできません。
+
+文章・読み・声の設定を変えたら、MP3 を作り直します。文章・ルビ・語の読みのファイルを直したときは、check からやり直します。review で読みを決め直したときと、声の設定だけを変えたときは、mp3 だけで足ります。できたファイルで、前の MP3 を置き換えてください。
+
+Chromium では、書き出した MP3 が `<audio>` で再生できることを確かめました。ほかのブラウザーでは確かめていません。
+再生の位置を動かすには、Range リクエスト（ファイルの一部だけを返すこと）に対応したサーバーが必要です。[手元で確かめる](#5-手元で確かめて公開する)ときの `python3 -m http.server` は対応していないので、位置を動かすと初めに戻ります。
+
 ### 文章を直したとき
 
 1. もう一度 check を実行します。
 2. 確認待ちが出たら、review で決めます。
 3. publish をもう一度実行して、すべて決まっていることを確かめます。
-4. ページと `article.yomi.json` を一緒に置き換えます。
+4. ページと `article.yomi.json` を一緒に置き換えます。MP3 も配っているなら、[書き出し直して](#mp3-で配るとき)置き換えます。
 
 ページだけを置き換えると、読みのファイルに無い文は、読み上げのときに飛ばされます。推測の読みでは読みません。
 
@@ -261,7 +294,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
-- 記事の初めから順に読みます。途中の文を選んで始めることはできません。
+- 「読み上げる」のボタンは、記事の初めから順に読みます。途中の文を選んで始めることはできません。
 - 動くことを確かめたブラウザーは Chromium だけです。Safari と Firefox、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
@@ -292,8 +325,9 @@ npm run test:browser
 chibi-tts の声は、Aratako さんの [Irodori-TTS v4.1-Small](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small) と
 [Semantic-DACVAE-Japanese-32dim](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim)（どちらも MIT）が作った音声から学んだものです。
 HTML を読むのには [linkedom](https://github.com/WebReflection/linkedom)（ISC）を使っています。
+MP3 の書き出しに使う [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders)（MIT）は、MP3 のエンコーダー [LAME](https://lame.sourceforge.io/)（LGPL）を WebAssembly にしたものです。publish が置くファイルには入りません。
 
-**どれも改造していません。** バージョンは chibi-runtime 0.6.0 と chibi-runtime-mecari 0.1.1 に固定しています。
+**どれも改造していません。** バージョンは chibi-runtime 0.6.0・chibi-runtime-mecari 0.1.1・wasm-media-encoders 0.7.0 に固定しています。
 publish が置く `yomifuda/chibi-runtime/` は、npm の配布物から声に必要なファイルを選んで写したものです。1 バイトも変えていないことをテストで確かめています。
 モデルは huggingface.co の元のファイルのままで、読み込むたびに大きさと SHA-256 が確かめられます。
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { layer1 } from "chibi-runtime/tts";
 import { readingError } from "../web/readings.mjs";
 import { voiceModel } from "./models.mjs";
-import { openPage, rowsOf, shown } from "./page.mjs";
+import { fromPage, openPage, rowsOf, shown } from "./page.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RUNTIME = fileURLToPath(new URL("..", import.meta.resolve("chibi-runtime")));
@@ -33,23 +33,26 @@ function problems(page) {
   });
 }
 
+/** 配れない文があれば、並べて知らせて true を返す。 */
+export function refused(page, warn) {
+  const wrong = problems(page);
+  if (!wrong.length) return false;
+  warn(`読みが決まっていない文が ${wrong.length} つあるので、何も書きませんでした。\n\n${wrong.join("\n")}\n\n`
+    + `yomifuda check ${shown(page.page)} の後、yomifuda review ${shown(page.page)} で決めてください。`);
+  return true;
+}
+
 /** 終了コードを返す。0 は置いた、1 は読みが決まっていない。 */
 export async function publish(path, dir, { voice = voiceModel, print = console.log, warn = console.error } = {}) {
   const page = await openPage(path);
-  const wrong = problems(page);
-  if (wrong.length) {
-    warn(`読みが決まっていない文が ${wrong.length} つあるので、何も書きませんでした。\n\n${wrong.join("\n")}\n\n`
-      + `yomifuda check ${shown(page.page)} の後、yomifuda review ${shown(page.page)} で決めてください。`);
-    return 1;
-  }
+  if (refused(page, warn)) return 1;
   const all = (await files()).set(VOICE_PATH, await voice());
   const out = resolve(dir);
   for (const [to, from] of all) {
     await mkdir(dirname(join(out, to)), { recursive: true });
     await copyFile(from, join(out, to));
   }
-  const src = relative(dirname(page.page), join(out, "yomifuda.mjs")).split(sep).join("/");
   print(`${all.size} 個のファイルを ${shown(out)} に置きました。ページ・${shown(page.readings)} と一緒に配ってください。\n`
-    + `ページには次の行が要ります。\n<script type="module" src="${src.startsWith(".") ? src : `./${src}`}"></script>`);
+    + `ページには次の行が要ります。\n<script type="module" src="${fromPage(page, join(out, "yomifuda.mjs"))}"></script>`);
   return 0;
 }

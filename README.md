@@ -45,7 +45,7 @@ Chrome や Edge などの Chromium 系のブラウザーか、Firefox、Safari �
 
 ### 手元で動かす
 
-用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chromium 系のブラウザーか Firefox、Safari です。
+用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chromium 系のブラウザーか Firefox です。
 
 ```sh
 git clone https://github.com/B16B1RD/yomifuda-tts.git
@@ -192,7 +192,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'
   ```
 
-読み上げが動くことは、Playwright の Linux 用の Chromium・Firefox・WebKit（Safari のもとになっているエンジン）と、Safari、iPhone で確かめました。iPad では確かめていません。
+読み上げが動くことは、Playwright の Linux 用の Chromium・Firefox・WebKit（Safari のもとになっているエンジン）と、Safari、iPhone で確かめました。iPad と Android では確かめていません。
 
 ### MP3 で配るとき
 
@@ -295,7 +295,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
 - 「読み上げる」のボタンは、記事の初めから順に読みます。途中の文を選んで始めることはできません。
-- iPad と Android、読み上げソフトでは、動くことを確かめていません。
+- 動くことを確かめたのは、Linux の Chromium・Firefox・WebKit と、Safari、iPhone だけです。iPad と Android、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
 

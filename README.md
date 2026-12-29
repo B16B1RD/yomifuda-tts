@@ -25,6 +25,8 @@
 3. **publish**：読みがすべて決まっていれば、読者に配るファイルを書き出します。
 4. ページに 2 行を足して、読みのファイルと一緒に公開します。
 
+読み上げを [1 つの MP3 に書き出して配る](#mp3-で配るとき)こともできます。
+
 ![確認画面。「人気のない道を歩いて、市場へ行きました。」に、Mecari の「ヒトケ……シジョー」と chibi-yomi の「ニンキ……イチバ」という 2 つの読みが並び、違う所に色が付いている](docs/review.png)
 
 読者のページでは、ボタンを押すと読み上げが始まり、読んでいる文に色が付きます。押されるまでは、読みのファイルも声のモデルも読み込みません。
@@ -34,7 +36,7 @@
 ## デモを動かす
 
 実際の記事 3 本（随筆、技術ブログ、オープンソースの手引き）を、確かめた読みで読み上げます。
-Chrome か Firefox で次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
+Chrome や Edge などの Chromium 系のブラウザーか、Firefox で次の URL を開いてください。記事を選んで「読み上げる」を押すだけで聴けます。
 
 **<https://b16b1rd.github.io/yomifuda-tts/>**
 
@@ -43,7 +45,7 @@ Chrome か Firefox で次の URL を開いてください。記事を選んで�
 
 ### 手元で動かす
 
-用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chrome か Firefox です。
+用意するものは、Git と [Node.js](https://nodejs.org/) 22 以上、Chromium 系のブラウザーか Firefox です。
 
 ```sh
 git clone https://github.com/B16B1RD/yomifuda-tts.git
@@ -70,14 +72,10 @@ npm run demo
 
 ## 自分のページに足す
 
-npm には公開していません。[手元で動かす](#手元で動かす)のとおりにこのリポジトリを clone し、`npm ci` まで済ませて使います。
-ページはどこに置いてあってもかまいません。この節の例では、`yomifuda-tts` の隣に `my-site` というディレクトリを作ります。
+`npx` で GitHub から直接取って動かします。clone は不要です。
+用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chrome などの Chromium 系のブラウザーです。
 
-```text
-yomifuda-tts/     … clone したもの
-my-site/
-  article.html    … 自分のページ
-```
+ページはどこに置いてあってもかまいません。この節の例では、`my-site` というディレクトリに `article.html` を置きます。コマンドは、どれも `my-site` の中で実行します。
 
 ### 1. ページに 2 行を足す
 
@@ -113,12 +111,12 @@ my-site/
 
 ### 2. 疑わしい文を選び出す（check）
 
-`my-site` の中で実行します。
-
 ```sh
-cd ../my-site
-node ../yomifuda-tts/bin/yomifuda.mjs check article.html
+npx --allow-git=all github:B16B1RD/yomifuda-tts check article.html
 ```
+
+初めて実行するときと、このリポジトリが更新された後に実行するときは、npx が `Ok to proceed? (y)` と確認します。`y` を入力して進みます。
+`--allow-git=all` は、Git からの取得を npx に許す指定です。npm 12 は、これが無いと `EALLOWGIT` のエラーで止まります。npm 10 と 11 でも、付けたままで動きます。`Unknown cli config "--allow-git"` という警告が出ることがありますが、そのまま進めてかまいません。
 
 初めの 1 回だけ、2 つの読み手のモデル（合わせて 32.3 MB）を huggingface.co からダウンロードします。上の例では、次のように出ます。
 
@@ -133,12 +131,14 @@ node ../yomifuda-tts/bin/yomifuda.mjs check article.html
 ```
 
 読みは `article.yomi.json` に書かれます。1 文が 1 行なので、Git で管理すると、変わった読みが差分で分かります。
-なお、表示の最後の `yomifuda review …` は、`node ../yomifuda-tts/bin/yomifuda.mjs review …` のことです。
+なお、表示に出てくる `yomifuda …` は、`npx --allow-git=all github:B16B1RD/yomifuda-tts …` のことです。
+
+「429 Too Many Requests」と出たときの対処、モデルの保存先と消し方、他人の作った HTML を check にかけるときの注意は、[手元で動かす](#手元で動かす)にあります。
 
 ### 3. 読みを決める（review）
 
 ```sh
-node ../yomifuda-tts/bin/yomifuda.mjs review article.html
+npx --allow-git=all github:B16B1RD/yomifuda-tts review article.html
 ```
 
 出てきた URL をブラウザーで開きます。この画面は、自分のパソコンの中だけで動きます。確認待ちの文ごとに、次のように決めます。
@@ -161,7 +161,7 @@ check で出た例の文は、2 つの読みが半分ずつ正しいので、欄
 ### 4. 配るファイルを書き出す（publish）
 
 ```sh
-node ../yomifuda-tts/bin/yomifuda.mjs publish article.html yomifuda
+npx --allow-git=all github:B16B1RD/yomifuda-tts publish article.html yomifuda
 ```
 
 `yomifuda/` に、読み上げのプログラムと声のモデルが置かれます（25 個、合わせて約 3.6 MB）。
@@ -192,14 +192,45 @@ python3 -m http.server 8000 --bind 127.0.0.1
   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'
   ```
 
-読み上げが動くことは、Linux の Chromium、Firefox 155、WebKit 26.6 で確かめました。WebKit は Safari の中で動いているエンジンです。Safari そのものと、iPhone や iPad では確かめていません。
+読み上げが動くことは、Playwright の Linux 用の Chromium・Firefox・WebKit で確かめました。WebKit は、Safari のもとになっているエンジンです。Safari そのものと、iPhone や iPad では確かめていません。
+
+### MP3 で配るとき
+
+読み上げの全体を 1 つの MP3 に書き出せます。記事に置く `<audio>`、ダウンロード、ポッドキャストなどに使えます。読者のブラウザーでは、音声を合成しません。
+check と review で読みを決めてから実行します。publish は、MP3 だけを配るなら要りません。
+
+```sh
+npx --allow-git=all github:B16B1RD/yomifuda-tts mp3 article.html article.mp3
+```
+
+上の例のページでは、次のように出ます。
+
+```text
+3 文を合成しています。
+article.mp3 に書き出しました（3 文、7 秒、0.06 MB）。
+ページに置くなら、次の行を足してください。
+<audio controls src="./article.mp3"></audio>
+```
+
+最後の行をページの聴かせたい所に足し、`article.mp3` をページと一緒にサイトに置きます。
+
+- **声・速さ・高さ**：`<yomifuda-player>` の `voice`・`speed`・`pitch` のとおりに話します。
+- **決まっていない文**：1 つでも残っていると、publish と同じようにその文を並べて止まり、何も書きません。
+- **大きさ**：64 kbps なので、1 分で約 0.48 MB です。デモの「茶わんの湯」（10 分 54 秒）は 5.23 MB になりました。
+- **MP3 だけを配るとき**：ページの `<script>` の行と、`article.yomi.json`・`yomifuda/` の公開は不要です。`<yomifuda-player>` の行は、mp3 が声などの設定を調べるのに使うので残してください。`<script>` の行が無ければ、読者のページには何も出ません。
+- **付かないもの**：曲名などの情報（ID3 タグ）と、文ごとの頭出しは付きません。読んでいる文に色を付けることもできません。
+
+文章・読み・声の設定を変えたら、MP3 を作り直します。文章・ルビ・語の読みのファイルを直したときは、check からやり直します。review で読みを決め直したときと、声の設定だけを変えたときは、mp3 だけで足ります。できたファイルで、前の MP3 を置き換えてください。
+
+書き出した MP3 が `<audio>` で再生できることは、Playwright の Linux 用の Chromium・Firefox・WebKit で確かめました。Safari そのものと、iPhone や iPad では確かめていません。
+再生の位置を動かすには、Range リクエスト（ファイルの一部だけを返すこと）に対応したサーバーが必要です。[手元で確かめる](#5-手元で確かめて公開する)ときの `python3 -m http.server` は対応していないので、Chromium では、位置を動かすと初めに戻ります。
 
 ### 文章を直したとき
 
 1. もう一度 check を実行します。
 2. 確認待ちが出たら、review で決めます。
 3. publish をもう一度実行して、すべて決まっていることを確かめます。
-4. ページと `article.yomi.json` を一緒に置き換えます。
+4. ページと `article.yomi.json` を一緒に置き換えます。MP3 も配っているなら、[書き出し直して](#mp3-で配るとき)置き換えます。
 
 ページだけを置き換えると、読みのファイルに無い文は、読み上げのときに飛ばされます。推測の読みでは読みません。
 
@@ -263,14 +294,13 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 
 - 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
-- 記事の初めから順に読みます。途中の文を選んで始めることはできません。
-- Safari そのものと、iPhone や iPad、読み上げソフトでは確かめていません。
+- 「読み上げる」のボタンは、記事の初めから順に読みます。途中の文を選んで始めることはできません。
+- 動くことを確かめたのは、Linux の Chromium・Firefox・WebKit だけです。Safari そのものと、iPhone や iPad、読み上げソフトでは確かめていません。
 
 **デモの読みにも、確かでないものがあります。**
 
 - 人の名前（Nyman・Holovaty・Marz・pazdera・jhamrick・Reinhard・shazow）は、つづりからの推測です。
 - 用語の一部（JSConf・Kyverno・OOM・OPA・Rego・CEL・/healthz・urllib3）も、公式の読みを確かめていません。
-- 3 本とも、人の耳では通して確かめていません。
 
 ## テストを実行するには
 
@@ -281,7 +311,7 @@ npm run test:browser
 
 どちらも、モデルは不要です。`npm run test:browser` には [Playwright](https://playwright.dev/) が必要です。入れ方は[測り直すには](docs/evaluation.md#測り直すには)にあります。
 
-`npm run test:browser` は Chromium で動きます。Firefox と WebKit で流すには、先に `npx playwright install firefox webkit` を実行します。流すときは、次のように指定します。
+`npm run test:browser` は Chromium で動きます。Firefox と WebKit で流すには、先に `npx playwright install firefox webkit` を実行します。流すときは、次のように指定します。Firefox のテストは、音を出せる環境でだけ通ります。
 
 ```sh
 TEST_BROWSER=firefox npm run test:browser
@@ -302,8 +332,9 @@ TEST_BROWSER=webkit npm run test:browser
 chibi-tts の声は、Aratako さんの [Irodori-TTS v4.1-Small](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small) と
 [Semantic-DACVAE-Japanese-32dim](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim)（どちらも MIT）が作った音声から学んだものです。
 HTML を読むのには [linkedom](https://github.com/WebReflection/linkedom)（ISC）を使っています。
+MP3 の書き出しに使う [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders)（MIT）は、MP3 のエンコーダー [LAME](https://lame.sourceforge.io/)（LGPL）を WebAssembly にしたものです。publish が置くファイルには入りません。
 
-**どれも改造していません。** バージョンは chibi-runtime 0.6.0 と chibi-runtime-mecari 0.1.1 に固定しています。
+**どれも改造していません。** バージョンは chibi-runtime 0.6.0・chibi-runtime-mecari 0.1.1・wasm-media-encoders 0.7.0 に固定しています。
 publish が置く `yomifuda/chibi-runtime/` は、npm の配布物から声に必要なファイルを選んで写したものです。1 バイトも変えていないことをテストで確かめています。
 モデルは huggingface.co の元のファイルのままで、読み込むたびに大きさと SHA-256 が確かめられます。
 

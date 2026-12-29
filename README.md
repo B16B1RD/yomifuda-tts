@@ -73,7 +73,7 @@ npm run demo
 ## 自分のページに足す
 
 `npx` で GitHub から直接取って動かします。clone は不要です。
-用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chrome などの Chromium 系のブラウザーです。
+用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chromium 系のブラウザーか Firefox です。
 
 ページはどこに置いてあってもかまいません。この節の例では、`my-site` というディレクトリに `article.html` を置きます。コマンドは、どれも `my-site` の中で実行します。
 

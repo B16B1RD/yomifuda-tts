@@ -547,7 +547,7 @@ test("デモの記事の操作の帯は、SCREENS のどの大きさでも、は
   await failed.route("**/worker.mjs", (route) => route.abort());
   await failed.getByRole("button").click();
   await failed.getByRole("button", { name: "もう一度試す" }).waitFor();
-  // ブラウザーの文字の大きさは、Chromium でだけ変えられる。
+  // ブラウザーの文字の大きさを変える CDP は Chromium にしか無いので、ほかでは 100% の画面だけを見る。
   if (BROWSER !== "chromium") t.diagnostic(`${BROWSER} では、文字が 100% の画面だけを見る`);
   for (const page of [playing, failed]) {
     const settings = BROWSER === "chromium" ? await page.context().newCDPSession(page) : null;

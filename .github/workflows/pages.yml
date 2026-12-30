@@ -6,22 +6,23 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+# 1 つずつ出す。出している途中のものは止めない。ブランチごとに分けるのは、別のブランチからの起動が、待っている main の公開を取り消さないようにするため。
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
-  deploy:
+  # 組み立てと公開は、job を分ける。同じ job で続けると、送った直後の artifact が見つからずに失敗することがある。
+  # 公開だけが失敗したら「Re-run failed jobs」でやり直せる。すべてをやり直すと、artifact が 2 つになって失敗する。
+  build:
     # 手動で別のブランチから起動しても、出さない。
     if: github.ref == 'refs/heads/main'
-    # 1 つずつ出す。出している途中のものは止めない。workflow の全体に付けると、上の if で飛ばす起動が、待っている main の公開を取り消す。
-    concurrency:
-      group: "pages"
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,6 +41,17 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: out/site
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

@@ -531,6 +531,62 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
   }
 });
 
+/** デモのトップの、聴き比べのボタンの名の終わり。 */
+const COMPARED = ["自動の読み（chibi-yomi）", "自動の読み（Mecari）", "書き手が確かめた読み"];
+
+test("デモのトップでは、押したボタンの読みだけを同じ声で聴け、押すまで声のモデルを取りに行かない", async (t) => {
+  const page = await open(t, `${await demo(t)}index.html`, { viewport: { width: 320, height: 640 } });
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(page.requests.filter((url) => /worker|chibi-runtime|models|yomi\.json/.test(url)), []);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "横にはみ出す");
+  await hear(page);
+  await page.evaluate(() => {
+    const { postMessage } = Worker.prototype;
+    globalThis.readings = [];
+    globalThis.workers = new Set();
+    Worker.prototype.postMessage = function (message, ...rest) {
+      workers.add(this);
+      if (message.type === "say") readings.push([message.reading, message.voice, message.speed]);
+      return postMessage.call(this, message, ...rest);
+    };
+  });
+  const button = (name, label) => page.getByRole("button", { name: `${label} ${name}`, exact: true });
+  const wanted = await page.locator(".compare button").evaluateAll((all) => all.map((one) => [one.dataset.reading, "yamato", 1]));
+  for (const name of COMPARED) {
+    await button(name, "聴く").click();
+    await button(name, "止める").waitFor();
+    await button(name, "聴く").waitFor();            // 鳴り終わると戻る
+  }
+  assert.deepEqual(await page.evaluate(() => readings), wanted);
+  assert.deepEqual((await heard(page)).length, 3);
+  assert.equal(await page.evaluate(() => workers.size), 1);
+
+  // 鳴っている間に別のボタンを押すと、前の声は止まる。同じボタンなら、止まるだけ。
+  await button(COMPARED[0], "聴く").click();
+  await button(COMPARED[0], "止める").waitFor();
+  await button(COMPARED[2], "聴く").click();
+  await button(COMPARED[0], "聴く").waitFor();
+  await button(COMPARED[2], "止める").click();
+  await button(COMPARED[2], "聴く").waitFor();
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { levels.length = 0; });
+  await page.waitForTimeout(600);
+  assert.deepEqual(await heard(page), []);
+});
+
+test("デモのトップの聴き比べは、声を読み込めなければ理由を出し、押し直せる", async (t) => {
+  const page = await open(t, `${await demo(t)}index.html`);
+  await page.route("**/worker.mjs", (route) => route.abort());
+  const button = page.locator(".compare button").first(), status = page.locator("#compare-status");
+  await button.click();
+  await page.waitForFunction(() => /聴けませんでした/.test(document.querySelector("#compare-status").textContent));
+  assert.equal(await button.textContent(), "聴く");
+  await page.unroute("**/worker.mjs");
+  await button.click();
+  await page.waitForFunction(() => document.querySelector(".compare button").textContent === "止める");
+  assert.equal(await status.textContent(), "");
+});
+
 // 画面の幅、高さ、ブラウザーの文字の大きさ、そのとき上に残すか。
 // ここに無い大きさでは、失敗したときの帯が 4 割を超えることがある（390x844 で文字 150% なら 47%）。
 const SCREENS = [[360, 640, 100, true], [320, 640, 100, true], [390, 844, 100, true], [844, 390, 100, true], [1280, 800, 100, true], [1280, 800, 200, true],

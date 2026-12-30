@@ -11,7 +11,8 @@ import { publish } from "../src/publish.mjs";
 export const ARTICLES = ["chawan", "kubernetes", "opensource"];
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".json": "application/json", ".wasm": "application/wasm" };
+                ".json": "application/json", ".wasm": "application/wasm",
+                ".mp4": "video/mp4", ".jpg": "image/jpeg", ".vtt": "text/vtt; charset=utf-8" };
 
 /** `root`（/ で終わる）の中のファイルの場所。道筋の .. は URL として読んだときに消えるので、`root` の外は指せない。 */
 function fileOf(root, url) {

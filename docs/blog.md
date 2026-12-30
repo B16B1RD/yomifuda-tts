@@ -26,6 +26,8 @@ Astro のブログに、確かめた読みでの読み上げを組み込む手�
 npm install --save-dev yomifuda-tts
 ```
 
+`package.json` の `devDependencies` に `yomifuda-tts` が入ります。終わりに domutils の脆弱性の警告が出ることがありますが、`npm audit fix --force` は実行しないでください。理由は [README](../README.md#手元で動かす)にあります。
+
 ### 2. 設定のファイルを置く
 
 `package.json` の隣に、次の内容で `yomifuda.config.json` を作ります。
@@ -98,6 +100,8 @@ publish は、全部の文の読みが決まっているときだけ、読みと
    npx astro build
    ```
 
+   最後に `Complete!` と出れば成功です。
+
 2. 全部の記事の読みを確認します。
 
    ```sh
@@ -132,14 +136,15 @@ publish は、全部の文の読みが決まっているときだけ、読みと
 
    「確認待ちはありません。」と出たら、手順 4 に進みます。
 
-3. 確認画面を出し、表示された URL をブラウザーで開いて読みを決めます。決めるたびに保存されるので、終わったら Ctrl+C で止めます。
+3. 確認画面で読みを決めます。
 
    ```sh
    npx yomifuda review
    ```
 
-   「ページ」の欄で 1 本の記事に絞れます。
+   `確認画面:` の後に出た URL をブラウザーで開きます。「ページ」の欄で 1 本の記事に絞れます。
    上の例の「市場」のように何度も出る語は、「語」と「読み」の欄から足すと、全部の記事に使われます。読みの決め方は、[README](../README.md#3-読みを決めるreview)と同じです。
+   決めるたびに保存されます。画面に「確認待ちはありません。」と出たら、Ctrl+C で止めます。
 
 4. もう一度サイトを作り、読みを `dist` に置きます。
 
@@ -154,6 +159,8 @@ publish は、全部の文の読みが決まっているときだけ、読みと
    ```sh
    npx astro preview
    ```
+
+   表示された URL で記事を開き、「読み上げる」を押します。読んでいる文に色が付きます。
 
    `astro dev` の画面には、読み上げのボタンが出ません。publish の置くファイルが無いためです。
 
@@ -194,6 +201,11 @@ mv yomi/blog/walk.yomi.json yomi/blog/stroll.yomi.json
 ```
 
 記事を消したときも同じ知らせが出ます。読みが不要なら、そのファイルを消します。
+
+### 読み上げをやめるとき
+
+1 本の記事だけなら、frontmatter の `yomifuda: true` を消し、その記事の読みのファイルを `yomi` から消します。
+全部やめるときは、[組み込む](#組み込む)で足した行と `yomifuda.config.json`・`yomi` を消し、`npm uninstall yomifuda-tts` を実行します。`dist` に置いたファイルは、次に `astro build` を実行すると消えます。
 
 ## 設定
 

@@ -1,6 +1,6 @@
 {
   "name": "yomifuda-tts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "日本語の Web ページに、書き手が確かめた読みで読み上げる機能を足す（chibi-tts の非公式の派生）",
   "keywords": ["tts", "text-to-speech", "japanese", "yomi", "accessibility", "chibi-tts"],
   "homepage": "https://github.com/B16B1RD/yomifuda-tts#readme",

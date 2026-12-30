@@ -5,6 +5,7 @@ import { bufferOf, Voice } from "/yomifuda/voice.mjs";
 
 const wordForm = document.getElementById("word");
 const list = document.getElementById("list"), count = document.getElementById("count"), all = document.getElementById("all");
+const where = document.getElementById("where"), chosenPage = document.getElementById("page");
 const BY = { agreed: "2 つの読みが一致", writer: "書き手が決めた読み", pending: "確認待ち" };
 const NAMES = { "chibi-yomi": "chibi-yomi", mecari: "Mecari" };
 
@@ -14,7 +15,8 @@ const element = (name, props = {}, ...children) => {
   return node;
 };
 
-let page;
+/** src/review.mjs の stateOf の配列。1 つのページを確かめるときも、サイトの全部のページを確かめるときもある。 */
+let pages;
 let voice = null, context = null, playing = null;
 
 /** src/review.mjs に書いてもらう。{ ok, answer: 返事か { error } } */
@@ -24,8 +26,8 @@ async function post(path, body) {
   return { ok: response.ok, answer: await response.json() };
 }
 
-/** 読者のページと同じ声と速さと高さで聴く。声のモデルは、初めて聴くときに読み込む。 */
-async function listen(reading, tell) {
+/** 読者の `page` と同じ声と速さと高さで聴く。声のモデルは、初めて聴くときに読み込む。 */
+async function listen(page, reading, tell) {
   const error = readingError(reading, layer1);
   if (error) return tell(error, true);
   if (!reading) return tell("空の読みは、読まずに飛ばします。");
@@ -51,9 +53,11 @@ async function listen(reading, tell) {
   }
 }
 
-function card(sentence, i) {
+let cards = 0;
+function card(page, i) {
+  const sentence = page.sentences[i];
   const { text, nth, candidates, previous = [] } = sentence;
-  const message = element("p", { className: "message", id: `message-${i}` });
+  const message = element("p", { className: "message", id: `message-${cards++}` });
   message.setAttribute("role", "status");
   const tell = (words, error = false) => {
     message.textContent = words;
@@ -68,7 +72,7 @@ function card(sentence, i) {
   input.setAttribute("aria-label", `読み: ${text}`);
   input.setAttribute("aria-describedby", message.id);
   const form = element("form");
-  form.dataset.key = JSON.stringify([text, nth]);
+  form.dataset.key = JSON.stringify([page.path, text, nth]);
 
   const radios = [];
   /** 欄と同じ読みの候補を選んだ印にする。2 つの候補が同じ読みなら、いま選んでいる方か、先の方。 */
@@ -97,7 +101,7 @@ function card(sentence, i) {
     if (!reading) kana.textContent = "（読むものが無い）";
     const button = element("button", { type: "button", textContent: "聴く" });
     button.setAttribute("aria-label", `${NAMES[name]} の読みを聴く`);
-    button.addEventListener("click", () => listen(reading, tell));
+    button.addEventListener("click", () => listen(page, reading, tell));
     return element("div", { className: "choice" },
                    element("label", {}, radio, element("span", { className: "name", textContent: NAMES[name] }), kana), button);
   });
@@ -117,25 +121,27 @@ function card(sentence, i) {
 
   input.addEventListener("input", edited);
   const hear = element("button", { type: "button", textContent: "この読みを聴く" });
-  hear.addEventListener("click", () => listen(tidy(input.value), tell));
+  hear.addEventListener("click", () => listen(page, tidy(input.value), tell));
   form.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
-    listen(tidy(input.value), tell);
+    listen(page, tidy(input.value), tell);
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (unchosen) return tell("この文には、前に決めた読みがいくつもあります。どれかを選ぶか、欄に書いてください。", true);
-    const { ok, answer } = await post("/api/decide", { text, nth, reading: input.value });
+    const { ok, answer } = await post("/api/decide", { page: page.path, text, nth, reading: input.value });
     if (!ok) {
       tell(answer.error, true);
       input.focus();
       return;
     }
     Object.assign(sentence, { by: "writer", reading: answer.reading, candidates: undefined, previous: undefined });
-    const next = form.nextElementSibling ?? form.previousElementSibling;
-    if (all.checked) form.replaceWith(card(sentence, i));
+    const forms = [...list.querySelectorAll("form")], at = forms.indexOf(form), next = forms[at + 1] ?? forms[at - 1];
+    const section = form.parentElement;
+    if (all.checked) form.replaceWith(card(page, i));
     else form.remove();
+    if (!section.querySelector("form")) section.remove();
     tally();
     if (next) next.querySelector("input[type=text]").focus();
     else all.focus();
@@ -148,15 +154,24 @@ function card(sentence, i) {
   return form;
 }
 
+const sentencesOf = (some) => some.flatMap(({ sentences }) => sentences);
+const waitingIn = (some) => sentencesOf(some).filter(({ by }) => by === "pending").length;
+
 function tally() {
-  const waiting = page.sentences.filter(({ by }) => by === "pending").length, unread = page.sentences.filter(({ by }) => by === null).length;
+  const waiting = waitingIn(pages), unread = sentencesOf(pages).filter(({ by }) => by === null).length;
+  pages.forEach((page, i) => { chosenPage.options[i + 1].textContent = `${page.title}（確認待ち ${waitingIn([page])}）`; });
   count.textContent = (waiting ? `確認待ちは、あと ${waiting} 文です。` : "確認待ちはありません。")
     + (unread ? `ほかに、まだ読んでいない文が ${unread} つあります。yomifuda check をやり直してください。` : "");
 }
 
 function draw() {
-  list.replaceChildren(...page.sentences.flatMap((sentence, i) => (
-    sentence.by && (all.checked || sentence.by === "pending") ? [card(sentence, i)] : [])));
+  const path = chosenPage.value;
+  chosenPage.replaceChildren(new Option("全部のページ", ""), ...pages.map((page) => new Option(page.title, page.path, false, page.path === path)));
+  where.hidden = pages.length === 1;
+  list.replaceChildren(...pages.filter((page) => !chosenPage.value || page.path === chosenPage.value).flatMap((page) => {
+    const forms = page.sentences.flatMap(({ by }, i) => (by && (all.checked || by === "pending") ? [card(page, i)] : []));
+    return forms.length ? [element("section", {}, ...(pages.length > 1 ? [element("h2", { textContent: page.title })] : []), ...forms)] : [];
+  }));
   tally();
 }
 
@@ -174,12 +189,11 @@ async function addWord(event) {
   const { ok, answer } = await post("/api/word", { word: word.value, reading: reading.value });
   button.disabled = false;
   if (!ok) return tell(answer.error, true);
-  const waiting = () => page.sentences.filter(({ by }) => by === "pending").length;
-  const before = waiting();
+  const before = waitingIn(pages);
   // 手で書きかけた読みは、描き直しても残す。候補のままの欄は、新しい候補にする。
   const drafts = new Map(Array.from(list.querySelectorAll("form"), (form) => [form.dataset.key, form.querySelector("input[type=text]"), form.querySelector(":checked")])
     .filter(([, input, chosen]) => !chosen && input.value !== input.defaultValue).map(([key, input]) => [key, input.value]));
-  page = answer;
+  pages = answer.pages;
   draw();
   for (const form of list.querySelectorAll("form")) {
     if (!drafts.has(form.dataset.key)) continue;
@@ -187,8 +201,8 @@ async function addWord(event) {
     input.value = drafts.get(form.dataset.key);
     input.dispatchEvent(new Event("input"));
   }
-  const less = before - waiting();
-  tell(`「${word.value.trim()}」の読みを足しました。確認待ちは ${less > 0 ? `${less} 文減って` : less < 0 ? `${-less} 文増えて` : "減らず"}、あと ${waiting()} 文です。${answer.notice && `\n${answer.notice}`}`);
+  const left = waitingIn(pages), less = before - left;
+  tell(`「${word.value.trim()}」の読みを足しました。確認待ちは ${less > 0 ? `${less} 文減って` : less < 0 ? `${-less} 文増えて` : "減らず"}、あと ${left} 文です。${answer.notice && `\n${answer.notice}`}`);
   wordForm.reset();
   word.focus();
 }
@@ -200,11 +214,13 @@ document.addEventListener("selectionchange", () => {
   if (chosen && within(selection.anchorNode) && within(selection.anchorNode) === within(selection.focusNode)) wordForm.elements.word.value = chosen;
 });
 all.addEventListener("change", draw);
+chosenPage.addEventListener("change", draw);
 const response = await fetch("/api/state");
-page = await response.json();
+const first = await response.json();
 if (response.ok) {
-  document.getElementById("title").textContent = page.title;
+  ({ pages } = first);
+  if (pages.length === 1) document.getElementById("title").textContent = pages[0].title;
   draw();
 } else {
-  count.textContent = page.error;
+  count.textContent = first.error;
 }

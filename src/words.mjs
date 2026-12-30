@@ -1,7 +1,6 @@
-// 書き手が決めた語の読み。ページの隣の yomifuda.words.tsv と、文の中のルビ。
+// 書き手が決めた語の読み。yomifuda.words.tsv（ページの隣か、サイトで 1 つ）と、文の中のルビ。
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import { tidy } from "../web/readings.mjs";
 import { Failure } from "./failure.mjs";
 import { replaceFile, shown } from "./page.mjs";
@@ -41,11 +40,9 @@ export function wordError(word, reading) {
   return undefined;
 }
 
-export const wordsPath = ({ page }) => join(dirname(page), "yomifuda.words.tsv");
-
-/** ページの隣の語の読み [[語, 読み]]。ファイルが無ければ空。 */
+/** ページに使う語の読み [[語, 読み]]。ファイルが無ければ空。 */
 export async function loadWords(page) {
-  const path = wordsPath(page);
+  const path = page.words;
   if (!existsSync(path)) return [];
   const fail = (line, reason) => { throw new Failure(`${shown(path)} の ${line} 行目を使えません。${reason}`); };
   let lines;
@@ -69,7 +66,7 @@ export async function loadWords(page) {
 export async function saveWord(page, word, reading) {
   const words = new Map((await loadWords(page)).map((row) => [keyOf(row[0]), row]));
   words.set(keyOf(word), [word, reading]);
-  await replaceFile(wordsPath(page), `${[HEADER, ...Array.from(words.values(), (row) => row.join("\t"))].join("\n")}\n`);
+  await replaceFile(page.words, `${[HEADER, ...Array.from(words.values(), (row) => row.join("\t"))].join("\n")}\n`);
 }
 
 /** 文の中のルビを、その文だけの語の読みにする。カナでないルビと、使えない読みは無視する。 */

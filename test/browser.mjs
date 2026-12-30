@@ -12,9 +12,10 @@ import { after, before, describe, it } from "node:test";
 import { parseHTML } from "linkedom";
 import { build } from "../demo/build.mjs";
 import { ARTICLES, serveFiles } from "../demo/serve.mjs";
-import { check } from "../src/check.mjs";
+import { check, checkSite } from "../src/check.mjs";
 import { publish } from "../src/publish.mjs";
-import { review } from "../src/review.mjs";
+import { review, reviewSite } from "../src/review.mjs";
+import { loadSite } from "../src/site.mjs";
 import { collect } from "../web/text.mjs";
 import { fakeReaders, site, temporary } from "./fake.mjs";
 
@@ -788,6 +789,35 @@ test("確認画面は、すべての文に切り替えて、一致した文も�
   await page.getByRole("button", { name: "この読みを聴く" }).first().click();
   await page.waitForFunction(() => globalThis.heard);
   assert.deepEqual(await page.evaluate(() => globalThis.heard), [0.2, 0.3]);
+});
+
+test("サイトの確認画面は、ページごとに見出しを付けて出し、ページをまたいで次へ進み、1 つのページにも絞れる", async (t) => {
+  const dir = await temporary(t), article = "<p>市場へ行く。</p>";
+  await mkdir(join(dir, "dist"));
+  await writeFile(join(dir, "yomifuda.config.json"), JSON.stringify({ site: "dist", readings: "yomi" }));
+  for (const [name, title] of [["a", "一つ目"], ["b", "二つ目"], ["c", "三つ目"]]) {
+    await writeFile(join(dir, `dist/${name}.html`), `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${title}</title></head><body>
+      <yomifuda-player for="article" readings="/${name}.yomi.json"></yomifuda-player><article id="article">${article}</article></body></html>`);
+  }
+  const place = await loadSite(dir), load = async () => fakeReaders({ "市場へ行く。": ["シジョウエ/イク", "いちばえいく"] });
+  await checkSite(place, { load, print() {} });
+  const { url, close } = await reviewSite(place, { print() {}, voice: async () => { throw new Error("偽の声はありません"); }, load });
+  t.after(close);
+  const page = await open(t, url), headings = () => page.locator("#list h2").allTextContents();
+  await page.locator("#list form").first().waitFor();
+  assert.deepEqual(await headings(), ["一つ目", "二つ目", "三つ目"]);
+  await page.locator("#list form input[type=text]").first().press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 2);
+  assert.deepEqual(await headings(), ["二つ目", "三つ目"]);
+  assert.equal(await page.evaluate(() => document.activeElement.closest("section")?.querySelector("h2").textContent), "二つ目");
+  const where = page.getByLabel("ページ", { exact: true });
+  assert.deepEqual(await where.locator("option").allTextContents(), ["全部のページ", "一つ目（確認待ち 0）", "二つ目（確認待ち 1）", "三つ目（確認待ち 1）"]);
+  await where.selectOption({ index: 3 });
+  assert.deepEqual(await headings(), ["三つ目"]);
+  await page.locator("#list form input[type=text]").press("Enter");
+  await page.getByText("確認待ちは、あと 1 文です。").waitFor();
+  const by = async (name) => JSON.parse(await readFile(join(dir, `yomi/${name}.yomi.json`), "utf8")).sentences[0].by;
+  assert.deepEqual([await by("a"), await by("b"), await by("c")], ["writer", "pending", "writer"]);
 });
 
 test("明るい地でも暗い地でも、画面を写せる", async (t) => {

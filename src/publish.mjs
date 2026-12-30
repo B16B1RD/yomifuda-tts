@@ -4,8 +4,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layer1 } from "chibi-runtime/tts";
 import { readingError } from "../web/readings.mjs";
+import { Failure } from "./failure.mjs";
 import { voiceModel } from "./models.mjs";
 import { fromPage, openPage, rowsOf, shown } from "./page.mjs";
+import { CONFIG, openSite, urlOf } from "./site.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RUNTIME = fileURLToPath(new URL("..", import.meta.resolve("chibi-runtime")));
@@ -42,17 +44,40 @@ export function refused(page, warn) {
   return true;
 }
 
+async function copyAll(all, out) {
+  for (const [to, from] of all) {
+    await mkdir(dirname(resolve(out, to)), { recursive: true });
+    await copyFile(from, resolve(out, to));
+  }
+}
+
 /** 終了コードを返す。0 は置いた、1 は読みが決まっていない。 */
-export async function publish(path, dir, { voice = voiceModel, print = console.log, warn = console.error } = {}) {
+export async function publish(path, dir, { voice = voiceModel, print = console.log, warn = console.error, site = null } = {}) {
+  if (site) throw new Failure(`${path} は、${CONFIG} のサイトのページです。引数を付けずに yomifuda publish を実行すると、全部のページの読みを配る場所に置きます。`);
   const page = await openPage(path);
   if (refused(page, warn)) return 1;
   const all = (await files()).set(VOICE_PATH, await voice());
   const out = resolve(dir);
-  for (const [to, from] of all) {
-    await mkdir(dirname(join(out, to)), { recursive: true });
-    await copyFile(from, join(out, to));
-  }
+  await copyAll(all, out);
   print(`${all.size} 個のファイルを ${shown(out)} に置きました。ページ・${shown(page.readings)} と一緒に配ってください。\n`
     + `ページには次の行が要ります。\n<script type="module" src="${fromPage(page, join(out, "yomifuda.mjs"))}"></script>`);
+  return 0;
+}
+
+/** サイトの全部のページの読みと、読者に配るファイルを、サイトの中に置く。1 文でも決まっていなければ、何も書かずに 1 を返す。 */
+export async function publishSite(site, { voice = voiceModel, print = console.log, warn = console.error } = {}) {
+  const pages = await openSite(site);
+  const wrong = pages.map((page) => [page, problems(page)]).filter(([, found]) => found.length);
+  if (wrong.length) {
+    warn(`読みが決まっていない文が、${wrong.length} ページに ${wrong.reduce((count, [, found]) => count + found.length, 0)} つあるので、何も書きませんでした。\n\n`
+      + `${wrong.map(([page, found]) => `■ ${shown(page.page)}\n${found.join("\n")}`).join("\n\n")}\n\n`
+      + "yomifuda check の後、yomifuda review で決めてください。");
+    return 1;
+  }
+  const all = (await files()).set(VOICE_PATH, await voice()), out = join(site.dir, "yomifuda");
+  await copyAll(all, out);
+  await copyAll(pages.map(({ readings, served }) => [served, readings]), site.dir);
+  print(`${pages.length} ページの読みと、${all.size} 個のファイル（${shown(out)}）を置きました。${shown(site.dir)} をそのまま公開できます。\n`
+    + `ページには次の行が要ります。\n<script type="module" src="${urlOf(site, join(out, "yomifuda.mjs"))}"></script>`);
   return 0;
 }

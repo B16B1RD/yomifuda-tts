@@ -8,6 +8,7 @@ import { Failure } from "./failure.mjs";
 import { modelsDir, voiceModel } from "./models.mjs";
 import { fromPage, openPage, replaceFile, rowsOf, shown } from "./page.mjs";
 import { refused } from "./publish.mjs";
+import { siteOf, urlOf } from "./site.mjs";
 
 async function loadSpeaker() {
   await voiceModel();
@@ -43,10 +44,10 @@ function lengthOf(seconds) {
 }
 
 /** 終了コードを返す。0 は書いた、1 は読みが決まっていない。 */
-export async function mp3(path, file, { load = loadSpeaker, print = console.log, warn = console.error } = {}) {
+export async function mp3(path, file, { load = loadSpeaker, print = console.log, warn = console.error, site = null } = {}) {
   // ページや読みのファイルを、取り違えて上書きしないようにする。
   if (!/\.mp3$/i.test(file)) throw new Failure(`書き出すファイルの名前は .mp3 で終わるものにしてください: ${file}`);
-  const page = await openPage(path);
+  const page = await openPage(path, site);
   if (refused(page, warn)) return 1;
   const speed = ratioOf(page, "speed", "普通の速さ"), pitch = ratioOf(page, "pitch", "元の高さ");
   const readings = rowsOf(page).map(({ reading }) => reading).filter(Boolean);
@@ -58,8 +59,9 @@ export async function mp3(path, file, { load = loadSpeaker, print = console.log,
   const out = resolve(file);
   await replaceFile(out, bytes);
   // 空白や # や ? を含む名前でも、URL として読めるようにする。
-  const src = fromPage(page, out).split("/").map(encodeURIComponent).join("/");
+  const src = site ? siteOf(site, out) && urlOf(site, out) : fromPage(page, out).split("/").map(encodeURIComponent).join("/");
   print(`${shown(out)} に書き出しました（${readings.length} 文、${lengthOf(seconds)}、${(bytes.length / 1e6).toFixed(2)} MB）。\n`
-    + `ページに置くなら、次の行を足してください。\n<audio controls src="${src}"></audio>`);
+    + (src ? `ページに置くなら、次の行を足してください。\n<audio controls src="${src}"></audio>`
+      : `ページに置くなら、<audio controls src="…"></audio> を足し、src に、サイトの中でのこのファイルの URL を書いてください。`));
   return 0;
 }

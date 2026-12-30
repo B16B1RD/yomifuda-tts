@@ -5,10 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>yomifuda-tts のデモ</title>
 <link rel="stylesheet" href="article.css">
+<script type="module" src="compare.mjs"></script>
 </head>
 <body>
 <h1>確かめた読みで、記事を読み上げる</h1>
-<p>記事を開いて「読み上げる」を押すと、文章と一緒に置いてある読みのとおりに、ブラウザーの中で声を作ります。声のモデル（3.1 MB）は、押したときに初めて読み込みます。声は mio と yamato の 2 つから、高さは 6 段から、速さは 5 段から選べ、読み上げの途中でも変えられます。</p>
+<section class="compare" aria-labelledby="compare">
+<h2 id="compare">自動の読みと確かめた読みを聴き比べる</h2>
+<p>同じ文を同じ声（yamato）で読みます。違うのは読みだけです。声のモデル（3.1 MB）は、初めて押したときに読み込みます。</p>
+<ul>
+<li>
+<h3 id="chibi-yomi">自動の読み（chibi-yomi）</h3>
+<p class="line"><ruby class="wrong">人気<rt>にんき</rt></ruby>のない道を歩いて、<ruby class="right">市場<rt>いちば</rt></ruby>へ行きました。</p>
+<p class="note">「人気」が違います。</p>
+<button type="button" id="chibi-yomi-play" aria-labelledby="chibi-yomi-play chibi-yomi" data-reading="ニンキノ/ナ'イ/ミチヲ/アル'イテ_イ'チバエ/イキマ'シタ。">聴く</button>
+</li>
+<li>
+<h3 id="mecari">自動の読み（Mecari）</h3>
+<p class="line"><ruby class="right">人気<rt>ひとけ</rt></ruby>のない道を歩いて、<ruby class="wrong">市場<rt>しじょう</rt></ruby>へ行きました。</p>
+<p class="note">「市場」が違います。</p>
+<button type="button" id="mecari-play" aria-labelledby="mecari-play mecari" data-reading="ヒトケノナ'イ/ミチオ/アル'イテ_シジョーエ/イキマ'シタ。">聴く</button>
+</li>
+<li>
+<h3 id="writer">書き手が確かめた読み</h3>
+<p class="line"><ruby class="right">人気<rt>ひとけ</rt></ruby>のない道を歩いて、<ruby class="right">市場<rt>いちば</rt></ruby>へ行きました。</p>
+<p class="note">「人気」も「市場」も、書き手の思うとおりです。</p>
+<button type="button" id="writer-play" aria-labelledby="writer-play writer" data-reading="ヒトケノナ'イ/ミチオ/アル'イテ_イ'チバエ/イキマ'シタ。">聴く</button>
+</li>
+</ul>
+<p id="compare-status" role="status"></p>
+<p>yomifuda-tts は、2 つの自動の読みを見比べます。書き手に見せるのは、このように読みが食い違った文だけです。書き手が決めた読みは、文章と一緒に読者へ届きます。</p>
+</section>
+<h2>記事を聴く</h2>
+<p>記事を開いて「読み上げる」を押すと、文章と一緒に置いてある読みのとおりに、ブラウザーの中で声を作ります。声は mio と yamato の 2 つから、高さは 6 段から、速さは 5 段から選べ、読み上げの途中でも変えられます。</p>
 <p>動くことは、Linux の Chromium・Firefox と、Safari、iPhone で確かめました。iPad と Android では確かめていません。読みの一部は推測です。</p>
 <ul class="articles">
 <li><a href="chawan.html">茶わんの湯</a><p>寺田寅彦の随筆。ルビと、昔の言い回しがあります。</p><p>寺田寅彦 著、著作権の保護期間が満了</p></li>

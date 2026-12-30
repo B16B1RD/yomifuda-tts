@@ -10,7 +10,7 @@ import { ARTICLES, publishArticles } from "./serve.mjs";
 export async function build(out, { voice } = {}) {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
-  for (const name of ["index.html", "article.css", "voice.mjs", ...ARTICLES.flatMap((article) => [`${article}.html`, `${article}.yomi.json`])]) {
+  for (const name of ["index.html", "article.css", "compare.mjs", "voice.mjs", ...ARTICLES.flatMap((article) => [`${article}.html`, `${article}.yomi.json`])]) {
     await copyFile(new URL(name, import.meta.url), join(out, name));
   }
   await publishArticles(join(out, "yomifuda"), { voice });

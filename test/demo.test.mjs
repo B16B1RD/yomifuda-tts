@@ -3,11 +3,13 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { layer1 } from "chibi-runtime/tts";
 import { parseHTML } from "linkedom";
 import catalog from "../node_modules/chibi-runtime/js/catalog.mjs";
 import { build } from "../demo/build.mjs";
 import { ARTICLES, serveFiles } from "../demo/serve.mjs";
 import { check } from "../src/check.mjs";
+import { readingError } from "../web/readings.mjs";
 import { files, publish, VOICE_PATH } from "../src/publish.mjs";
 import { temporary } from "./fake.mjs";
 
@@ -72,7 +74,7 @@ async function built(t) {
 
 test("公開物には、読者に要るファイルだけがある", async (t) => {
   const { out, paths } = await built(t);
-  const wanted = [...PAGES, "article.css", "voice.mjs", ...ARTICLES.map((name) => `${name}.yomi.json`), ...[...(await files()).keys(), VOICE_PATH].map((path) => `yomifuda/${path}`)];
+  const wanted = [...PAGES, "article.css", "compare.mjs", "voice.mjs", ...ARTICLES.map((name) => `${name}.yomi.json`), ...[...(await files()).keys(), VOICE_PATH].map((path) => `yomifuda/${path}`)];
   assert.deepEqual(paths, wanted.sort());
   // upload-pages-artifact は、ドットで始まる名のファイルを送らない。
   assert.deepEqual(paths.filter((path) => /(^|\/)\./.test(path)), []);
@@ -96,8 +98,8 @@ test("公開物のページの参照は、サイトの下の道筋に置いて�
         reached.push({ element, path });
       }
     }
-    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。声と高さと速さの欄は voice.mjs で動く。
-    const needed = name === "index.html" ? ARTICLES.map((article) => ["a", `${article}.html`])
+    // 読み上げは、module の script と、記事の読みを指す yomifuda-player で動く。声と高さと速さの欄は voice.mjs で、トップの聴き比べは compare.mjs で動く。
+    const needed = name === "index.html" ? [['script[type="module"]', "compare.mjs"], ...ARTICLES.map((article) => ["a", `${article}.html`])]
       : [['script[type="module"]', "yomifuda/yomifuda.mjs"], ['script[type="module"]', "voice.mjs"], ["yomifuda-player", name.replace(".html", ".yomi.json")]];
     for (const [selector, path] of [["link", "article.css"], ...needed]) {
       assert.ok(reached.some((to) => to.path === path && to.element.matches(selector)), `${name} の ${selector} から、${path} を参照していない`);
@@ -129,4 +131,21 @@ test("トップに書いた声のモデルの大きさは、取りに行くフ�
   const { pages } = await built(t), { files: models } = catalog.models.find((model) => model.name === "chibi-tts");
   const size = models.filter(({ type }) => type === "int4").reduce((sum, file) => sum + file.size, 0);
   assert.match(plain(pages.get("index.html").body), new RegExp(`(?<![\\d.])${(size / 1e6).toFixed(1).replace(".", "\\.")}MB`));
+});
+
+test("トップの聴き比べは、同じ文の 3 つの読みで、ルビと声に渡す読みがそろっている", async (t) => {
+  const { pages } = await built(t), rows = Array.from(pages.get("index.html").querySelectorAll(".compare li"));
+  // 音は、書き方の違い（オとヲ、伸ばす音）をそろえて比べる。
+  const kana = (text) => text.replace(/[ァ-ヴ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/['/_。]/g, "").replaceAll("を", "お").replaceAll("ょー", "ょう");
+  const seen = rows.map((row) => {
+    const reading = row.querySelector("button").getAttribute("data-reading"), line = row.querySelector(".line");
+    assert.equal(readingError(reading, layer1), undefined, reading);
+    const rubies = Array.from(line.querySelectorAll("ruby"), (ruby) => [ruby.querySelector("rt").textContent, ruby.getAttribute("class")]);
+    for (const [ruby] of rubies) assert.ok(kana(reading).includes(ruby), `${reading} に ${ruby} が無い`);
+    line.querySelectorAll("rt").forEach((rt) => rt.remove());
+    assert.equal(line.textContent, "人気のない道を歩いて、市場へ行きました。");
+    return rubies;
+  });
+  const [ninki, hitoke, ichiba, shijo] = [["にんき", "wrong"], ["ひとけ", "right"], ["いちば", "right"], ["しじょう", "wrong"]];
+  assert.deepEqual(seen, [[ninki, ichiba], [hitoke, shijo], [hitoke, ichiba]]);
 });

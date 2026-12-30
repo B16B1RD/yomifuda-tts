@@ -347,14 +347,15 @@ async function reviewing(t, article = ARTICLE, known = KNOWN) {
   const { url, close } = await review(place.page, { print() {}, voice: await voiceIn(place.dir), load: async () => fakeReaders(known) });
   t.after(close);
   const post = (path) => (body, headers = JSON_TYPE) => ask(`${url}api/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
-  return { ...place, url, decide: post("decide"), word: post("word") };
+  const send = post("decide");
+  return { ...place, url, decide: (body, headers) => send({ page: place.page, ...body }, headers), word: post("word") };
 }
 
 test("review は、決めた読みをその文の行だけに書く", async (t) => {
   const { url, decide, entries } = await reviewing(t);
   const before = await entries();
   const state = JSON.parse((await ask(`${url}api/state`)).text);
-  assert.deepEqual(state.sentences[1].candidates.mecari.parts[0], { text: "ヒトケ'", differs: true });
+  assert.deepEqual(state.pages[0].sentences[1].candidates.mecari.parts[0], { text: "ヒトケ'", differs: true });
   const answer = await decide({ text: "人気のない道。", nth: 0, reading: "ひとけ'の/な'い/みち。" });
   assert.equal(answer.status, 200, answer.text);
   assert.deepEqual(await entries(), [before[0], writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), before[2]]);
@@ -370,7 +371,7 @@ test("review は、語の読みを書き足して読み直し、新しい状態�
   await words(dir, "道\tミチ", "心\tココロ'");
   const answer = await word({ word: "心", reading: "し'ん" });
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(JSON.parse(answer.text).sentences.map(({ by, reading }) => [by, reading]), [["agreed", "シ'ンニ/ナ'ル。"], ["agreed", "シ'ンガ/ナ'イ。"]]);
+  assert.deepEqual(JSON.parse(answer.text).pages[0].sentences.map(({ by, reading }) => [by, reading]), [["agreed", "シ'ンニ/ナ'ル。"], ["agreed", "シ'ンガ/ナ'イ。"]]);
   assert.deepEqual((await entries()).map(({ by }) => by), ["agreed", "agreed"]);
   assert.equal(await file(), "chibi-yomi-words 3\n道\tミチ\n心\tシ'ン\n");
 });

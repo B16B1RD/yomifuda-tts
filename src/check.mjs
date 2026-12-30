@@ -4,6 +4,7 @@ import { openPage, rowsOf, save, shown } from "./page.mjs";
 import { read } from "./read.mjs";
 import { sameReading, withYu } from "./reading.mjs";
 import { loadReaders } from "./models.mjs";
+import { openSite, unusedReadings } from "./site.mjs";
 import { loadWords, rubyWords, usedWords } from "./words.mjs";
 
 /**
@@ -71,11 +72,13 @@ function droppedNotice(before, after) {
           ...dropped.map(({ text, reading }) => `${text}\n  ${reading || "（読まない）"}`)].join("\n");
 }
 
-/** `path` の読みのファイルを作り直す。外れた書き手の読みの知らせ（無ければ空）を返す。 */
-export async function check(path, { load = loadReaders, print = console.log } = {}) {
+/**
+ * `path` の読みのファイルを作り直す。`answers` は、もう読んだ文の読みで、ページをまたいで使い回せる。
+ * { page, entries, pending, unchanged: 変わらない文の数, agreed: 一致した文の数, notice: 外れた書き手の読みの知らせ（無ければ空） }
+ */
+export async function checkPage(path, { load, site = null, answers = new Map() }) {
   // 同じ文は 1 度だけ読む。語の読みやルビが違えば、別の文として読む。
-  const answers = new Map();
-  let readers = null, page = await openPage(path), kept, entries;
+  let readers = null, page = await openPage(path, site), kept, entries;
   for (;;) {
     const dictionary = await loadWords(page), rows = rowsOf(page), previous = previousOf(page.sentences, page.entries ?? [], rows);
     const wanted = page.sentences.map((sentence) => wordsOf(dictionary, sentence));
@@ -88,7 +91,7 @@ export async function check(path, { load = loadReaders, print = console.log } = 
       return entryOf(text, wanted[i], answers.get(key), previous[i]);
     });
     // 読んでいる間に、review で決めた読みがあれば、それを入れて作り直す。
-    const now = await openPage(path);
+    const now = await openPage(path, site);
     if (JSON.stringify(now.entries) === JSON.stringify(page.entries)) break;
     page = now;
   }
@@ -96,14 +99,54 @@ export async function check(path, { load = loadReaders, print = console.log } = 
 
   const pending = entries.filter(({ by }) => by === "pending");
   const unchanged = kept.filter(Boolean).length;
-  print(`全 ${entries.length} 文、変わらない ${unchanged}、一致 ${entries.length - unchanged - pending.length}、確認待ち ${pending.length}`);
+  return { page, entries, pending, unchanged, agreed: entries.length - unchanged - pending.length, notice: droppedNotice(page.entries ?? [], entries) };
+}
+
+function printPending(pending, print) {
   for (const { text, candidates, previous = [] } of pending) {
     print([`\n${text}`, `  chibi-yomi  ${candidates["chibi-yomi"] ?? "（読めませんでした）"}`, `  Mecari      ${candidates.mecari ?? "（読めませんでした）"}`,
            ...previous.map((row) => `  前に決めた読み${row.text === text ? "" : `（「${row.text}」）`}\n              ${row.reading || "（読まない）"}`)].join("\n"));
   }
+}
+
+/** 1 つのページの読みのファイルを作り直し、結果を見せる。 */
+export async function check(path, { load = loadReaders, print = console.log, site = null } = {}) {
+  const { page, entries, pending, unchanged, agreed, notice } = await checkPage(path, { load, site });
+  print(`全 ${entries.length} 文、変わらない ${unchanged}、一致 ${agreed}、確認待ち ${pending.length}`);
+  printPending(pending, print);
   print(pending.length ? `\n確認待ちの文の読みを決めてください: yomifuda review ${shown(page.page)}`
-    : `\n確認待ちはありません。配るファイルを作れます: yomifuda publish ${shown(page.page)} <置き場>`);
-  const notice = droppedNotice(page.entries ?? [], entries);
+    : `\n確認待ちはありません。配るファイルを作れます: ${site ? "yomifuda publish" : `yomifuda publish ${shown(page.page)} <置き場>`}`);
   if (notice) print(`\n${notice}`);
-  return notice;
+}
+
+/** サイトの全部のページの読みのファイルを作り直す。`each` は、ページごとに checkPage の結果を受け取る。 */
+export async function checkPages(site, { load, each = () => {} }) {
+  const pages = await openSite(site), answers = new Map(), results = [];
+  let readers = null;
+  const once = () => (readers ??= load());
+  for (const { page } of pages) {
+    const result = await checkPage(page, { load: once, site, answers });
+    results.push(result);
+    each(result);
+  }
+  return results;
+}
+
+/** サイトの全部のページの読みのファイルを作り直し、変わったページだけを見せる。 */
+export async function checkSite(site, { load = loadReaders, print = console.log } = {}) {
+  const results = await checkPages(site, { load, each({ page, entries, pending, unchanged, agreed, notice }) {
+    if (unchanged === entries.length && !notice) return;
+    print(`■ ${shown(page.page)}\n全 ${entries.length} 文、変わらない ${unchanged}、一致 ${agreed}、確認待ち ${pending.length}`);
+    printPending(pending, print);
+    print(notice ? `\n${notice}\n` : "");
+  } });
+  const sum = (count) => results.reduce((total, result) => total + count(result), 0), waiting = sum(({ pending }) => pending.length);
+  print(`${results.length} ページの全 ${sum(({ entries }) => entries.length)} 文、変わらない ${sum(({ unchanged }) => unchanged)}、`
+    + `一致 ${sum(({ agreed }) => agreed)}、確認待ち ${waiting}`);
+  print(waiting ? "\n確認待ちの文の読みを決めてください: yomifuda review" : "\n確認待ちはありません。配るファイルを作れます: yomifuda publish");
+  const unused = await unusedReadings(site, results.map(({ page }) => page));
+  if (unused.length) {
+    print(`\n次の読みのファイルは、どのページも使っていません。\n${unused.map((file) => `  ${shown(file)}`).join("\n")}\n`
+      + "記事の URL を変えたときは、新しい名前の読みのファイルをこのファイルで置き換えて check をやり直すと、決めた読みを引き継げます。");
+  }
 }

@@ -1,5 +1,6 @@
 // 確認画面。読みを決める相手は src/review.mjs、声は読者のページと同じ worker.mjs。
 import { layer1 } from "/yomifuda/chibi-runtime/js/layer1.mjs";
+import { choose, chosen, chunks, moveFall, nextBreak, phrases } from "/edit.mjs";
 import { readingError, tidy } from "/yomifuda/readings.mjs";
 import { bufferOf, Voice } from "/yomifuda/voice.mjs";
 
@@ -7,7 +8,8 @@ const wordForm = document.getElementById("word");
 const list = document.getElementById("list"), count = document.getElementById("count"), all = document.getElementById("all");
 const where = document.getElementById("where"), chosenPage = document.getElementById("page");
 const BY = { agreed: "2 つの読みが一致", writer: "書き手が決めた読み", pending: "確認待ち" };
-const NAMES = { "chibi-yomi": "chibi-yomi", mecari: "Mecari" };
+// 画面に出す順。
+const NAMES = { mecari: "Mecari", "chibi-yomi": "chibi-yomi" };
 
 const element = (name, props = {}, ...children) => {
   const node = Object.assign(document.createElement(name), props);
@@ -53,6 +55,78 @@ async function listen(page, reading, tell) {
   }
 }
 
+/** 画面の近くに来てから中身を描く要素。文が何千もあるときに、カナのボタンを全部は作らない。 */
+const drawings = new WeakMap();
+const near = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    near.unobserve(target);
+    drawings.get(target)();
+  }
+}, { rootMargin: "1000px" });
+
+const BREAKS = { "": "無し", "/": "句の境", _: "休み" };
+/** 読みのカナの並び。押すと、声の下がる所と区切りを動かし、できた読みを `change` に渡す。{ node, show(読み) } */
+function kanaBoard(change) {
+  const node = element("div", { className: "board", title: "カナを押すと、その後で声が下がります。カナの間を押すと、区切りが変わります。" });
+  node.setAttribute("role", "group");
+  node.setAttribute("aria-label", "声の下がる所と区切り");
+  // Tab で止まるのは 1 か所だけにして、中は矢印で動く。
+  let here = "0", reading = null, visible = false;
+  const buttons = () => [...node.querySelectorAll("button")];
+  const stop = () => {
+    const all = buttons(), at = all.find(({ value }) => value === here) ?? all[0];
+    for (const button of all) button.tabIndex = button === at ? 0 : -1;
+    return at;
+  };
+  const button = (value, className, label, change) => {
+    const made = element("button", { type: "button", value, className });
+    made.setAttribute("aria-label", label);
+    made.addEventListener("click", () => {
+      here = value;
+      change();
+      stop()?.focus();
+    });
+    return made;
+  };
+  const draw = () => {
+    if (!visible || reading === null) return;
+    node.replaceChildren(...phrases(reading).map((phrase, k, all) => element("span", { className: "phrase" }, ...phrase.flatMap(({ kana, at, fall, high, after }, i) => {
+      const mora = button(`${at}`, `mora${high ? " high" : ""}${fall ? " fall" : ""}`, `${at + 1} 番目の「${kana}」の後で下げる`, () => change(moveFall(reading, at)));
+      mora.textContent = kana;
+      mora.setAttribute("aria-pressed", fall);
+      if (k === all.length - 1 && i === phrase.length - 1) return [mora];
+      const gap = button(`${at}/`, "gap", `${at + 1} 番目の「${kana}」の後の区切り: ${BREAKS[after]}`, () => change(nextBreak(reading, at)));
+      gap.textContent = after;
+      return [mora, gap];
+    }))));
+    stop();
+  };
+  node.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key], all = buttons(), next = all[all.indexOf(event.target) + step];
+    if (!step || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (!next) return;
+    here = next.value;
+    stop().focus();
+  });
+  drawings.set(node, () => {
+    visible = true;
+    draw();
+  });
+  near.observe(node);
+  return {
+    node,
+    /** 使えない読み（null）の間は、前の並びを薄くして残す。書いている途中に、画面が動かないように。 */
+    show(now) {
+      node.inert = now === null;
+      if (now === null || now === reading) return;
+      reading = now;
+      draw();
+    },
+  };
+}
+
 let cards = 0;
 function card(page, i) {
   const sentence = page.sentences[i];
@@ -67,43 +141,66 @@ function card(page, i) {
   const decided = new Set(previous.filter((row) => row.text === text).map(({ reading }) => reading));
   let unchosen = decided.size > 1;
   // 無ければ Mecari を選んでおく。食い違った文では、Mecari のほうが正しいことがずっと多い（README の「測った結果」）。
-  const first = unchosen ? "" : [...decided][0] ?? candidates?.mecari?.reading ?? candidates?.["chibi-yomi"]?.reading ?? "";
+  const first = unchosen ? "" : [...decided][0] ?? candidates?.mecari ?? candidates?.["chibi-yomi"] ?? "";
   const input = element("input", { type: "text", spellcheck: false, autocomplete: "off", defaultValue: sentence.reading ?? first });
   input.setAttribute("aria-label", `読み: ${text}`);
   input.setAttribute("aria-describedby", message.id);
   const form = element("form");
   form.dataset.key = JSON.stringify([page.path, text, nth]);
 
-  const radios = [];
-  /** 欄と同じ読みの候補を選んだ印にする。2 つの候補が同じ読みなら、いま選んでいる方か、先の方。 */
+  const radios = [], parts = [], a = candidates?.mecari, b = candidates?.["chibi-yomi"];
+  // 置けない区切りでは、欄を変えずに理由だけを出す。
+  const board = kanaBoard((reading) => (readingError(reading, layer1) ? tell("ここには区切りを置けません。「ー」や「ッ」の前後では、句を分けられないことがあります。", true) : fill(reading)));
+  /** 欄の読みに合わせて、候補の選んだ印と、カナの並びを描き直す。2 つの候補が同じ読みなら、いま選んでいる方か、先の方。 */
   const mark = () => {
-    const same = radios.filter(([, value]) => !unchosen && value === tidy(input.value)).map(([radio]) => radio);
-    const chosen = same.find((radio) => radio.checked) ?? same[0];
-    for (const [radio] of radios) radio.checked = radio === chosen;
+    const reading = tidy(input.value), usable = !readingError(reading, layer1);
+    const same = radios.filter(([, value]) => !unchosen && value === reading).map(([radio]) => radio);
+    const one = same.find((radio) => radio.checked) ?? same[0];
+    for (const [radio] of radios) radio.checked = radio === one;
+    const now = parts.length && usable && reading ? chosen(reading, a, b) : [];
+    for (const { button, k, side } of parts) {
+      button.disabled = !now[k];
+      button.setAttribute("aria-pressed", Boolean(now[k]?.[side]));
+    }
+    board.show(usable ? reading : null);
   };
   const edited = () => {
     unchosen = false;
-    const reading = tidy(input.value);
     mark();
-    tell(readingError(reading, layer1) ?? "", true);
+    tell(readingError(tidy(input.value), layer1) ?? "", true);
   };
   const fill = (reading) => {
     input.value = reading;
     edited();
   };
-  const choices = Object.entries(candidates ?? {}).map(([name, candidate]) => {
-    if (!candidate) return element("p", { className: "choice" }, element("span", { className: "name", textContent: NAMES[name] }), "読めませんでした");
-    const { reading, parts } = candidate;
+  /** 候補の読み。もう一方の候補と違う部分は、押すと、そこだけを欄に入れられる。 */
+  const kanaOf = (name, reading) => {
+    if (!a || !b) return [reading || "（読むものが無い）"];
+    const side = name === "mecari" ? 0 : 1;
+    return [...chunks(a, b).map(({ marked, texts, differs }, k) => {
+      const kana = marked[side].map((part) => (part.differs ? element("mark", { textContent: part.text }) : part.text));
+      if (!differs) return element("span", {}, ...kana);
+      const button = element("button", { type: "button", className: "part" }, ...kana);
+      button.setAttribute("aria-label", `${NAMES[name]} の ${texts[side]} を使う`);
+      button.addEventListener("click", () => fill(choose(tidy(input.value), a, b, k, side)));
+      parts.push({ button, k, side });
+      return button;
+    }), /[。？！]$/.exec(reading)?.[0] ?? ""];
+  };
+  const choices = Object.keys(candidates ? NAMES : {}).map((name) => {
+    const reading = candidates[name];
+    if (reading === null) return element("p", { className: "choice" }, element("span", { className: "name", textContent: NAMES[name] }), "読めませんでした");
     const radio = element("input", { type: "radio", name: "candidate" });
     radio.addEventListener("change", () => fill(reading));
     radios.push([radio, reading]);
-    const kana = element("span", { className: "kana" }, ...parts.map((part) => (part.differs ? element("mark", { textContent: part.text }) : part.text)));
-    if (!reading) kana.textContent = "（読むものが無い）";
+    const kana = element("span", { className: "kana", id: `kana-${cards++}` }, ...kanaOf(name, reading));
+    radio.setAttribute("aria-describedby", kana.id);
+    // 部分のボタンのほかの所を押したら、読みの全体を選ぶ。
+    kana.addEventListener("click", ({ target }) => { if (!target.closest("button")) radio.click(); });
     const button = element("button", { type: "button", textContent: "聴く" });
     button.setAttribute("aria-label", `${NAMES[name]} の読みを聴く`);
     button.addEventListener("click", () => listen(page, reading, tell));
-    return element("div", { className: "choice" },
-                   element("label", {}, radio, element("span", { className: "name", textContent: NAMES[name] }), kana), button);
+    return element("div", { className: "choice" }, element("label", {}, radio, element("span", { className: "name", textContent: NAMES[name] })), kana, button);
   });
   mark();
 
@@ -149,7 +246,7 @@ function card(page, i) {
 
   const around = (other) => element("p", { className: "around", textContent: other?.text ?? "" });
   form.append(around(page.sentences[i - 1]), element("p", { className: "text", textContent: text }), around(page.sentences[i + 1]),
-              ...choices, ...before, element("div", { className: "edit" }, input, element("button", { type: "submit", textContent: "この読みで決める" }), hear), message);
+              ...choices, ...before, board.node, element("div", { className: "edit" }, input, element("button", { type: "submit", textContent: "この読みで決める" }), hear), message);
   if (all.checked) form.prepend(element("p", { className: "around", textContent: BY[sentence.by] }));
   return form;
 }

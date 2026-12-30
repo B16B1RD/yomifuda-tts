@@ -1,5 +1,5 @@
 :root { color-scheme: light dark; --line: light-dark(#d5d5d0, #45454a); --soft: light-dark(#5c5c58, #b0b0b5); --mark: light-dark(#ffe3a3, #6a4c00);
-  --error: light-dark(#a3210f, #ff9d8c); }
+  --chosen: light-dark(#1a5fb4, #8ab8f5); --hover: light-dark(#e4edf8, #2c3a4d); --error: light-dark(#a3210f, #ff9d8c); }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 46rem; padding: 1.5rem 1rem 6rem; font: 1rem/1.7 system-ui, sans-serif;
   background: light-dark(#fff, #1c1c1f); color: light-dark(#1f1f1c, #ececee); }
@@ -24,16 +24,33 @@ select { flex: 1; min-width: 0; font: inherit; padding: 0.375rem 0.5rem; border:
 .around { color: var(--soft); font-size: 0.875rem; margin: 0; }
 .text { font-size: 1.125rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
 .choice { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.375rem 0; }
-.choice > :is(label, div) { flex: 1; display: flex; gap: 0.5rem; align-items: baseline; min-width: 0; }
+.choice > :is(label, div) { display: flex; gap: 0.5rem; align-items: baseline; }
+.choice > div { flex: 1; min-width: 0; }
 .choice label { cursor: pointer; }
 .name { flex: 0 0 5.5rem; color: var(--soft); font-size: 0.875rem; }
 .choice > div .name { flex-basis: 7.3rem; } /* 選ぶ丸の分だけ広げて、候補とそろえる */
-.kana { overflow-wrap: anywhere; }
+.kana { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+label + .kana { cursor: pointer; }
+.part { display: inline; padding: 0 0.1rem; margin: 0 0.1rem; border: 0; border-bottom: 2px dotted var(--soft); border-radius: 0.2em 0.2em 0 0; line-height: 1.5; text-align: start; }
+.part[aria-pressed="true"] { border-bottom: 2px solid var(--chosen); }
+.part:disabled { cursor: default; border-bottom-color: transparent; }
+.part:enabled:hover, .board button:hover { background: var(--hover); }
 .old { display: block; color: var(--soft); font-size: 0.875rem; }
 .kana mark { background: var(--mark); color: inherit; border-radius: 0.2em; }
 .edit { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 input:not([type="radio"], [type="checkbox"]) { flex: 1; min-width: 0; font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--soft); border-radius: 0.375rem; background: transparent; color: inherit; }
 .edit input:not([type="radio"]) { flex-basis: 100%; }
+.board { display: flex; flex-wrap: wrap; row-gap: 0.5rem; margin-top: 0.75rem; min-height: 2.125rem; }
+.board[inert] { opacity: 0.4; }
+.phrase { display: inline-flex; flex-wrap: wrap; row-gap: 0.5rem; }
+.board button { padding: 0; border: 0; border-radius: 0; line-height: 2; }
+.board .mora { min-width: 1.5rem; padding: 0 0.125rem; }
+.board .high, .board .high:not(.fall) + .gap:empty { box-shadow: inset 0 2px var(--chosen); }
+.board .high.fall { box-shadow: inset 0 2px var(--chosen), inset -2px 0 var(--chosen); }
+.board .gap { width: 0.75rem; color: var(--soft); }
+.board .gap:empty::before { content: "·"; opacity: 0; }
+.board:is(:hover, :focus-within) .gap:empty::before { opacity: 0.6; }
+@media (hover: none) { .board .gap:empty::before { opacity: 0.6; } }
 button { font: inherit; padding: 0.375rem 1rem; border: 1px solid var(--soft); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; }
 button[type="submit"] { background: light-dark(#1f1f1c, #ececee); color: light-dark(#fff, #1c1c1f); border-color: transparent; }
 :focus-visible { outline: 2px solid light-dark(#1a5fb4, #8ab8f5); outline-offset: 2px; }

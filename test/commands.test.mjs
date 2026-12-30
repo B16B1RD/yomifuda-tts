@@ -355,7 +355,7 @@ test("review は、決めた読みをその文の行だけに書く", async (t) 
   const { url, decide, entries } = await reviewing(t);
   const before = await entries();
   const state = JSON.parse((await ask(`${url}api/state`)).text);
-  assert.deepEqual(state.pages[0].sentences[1].candidates.mecari.parts[0], { text: "ヒトケ'", differs: true });
+  assert.deepEqual(state.pages[0].sentences[1].candidates, before[1].candidates);
   const answer = await decide({ text: "人気のない道。", nth: 0, reading: "ひとけ'の/な'い/みち。" });
   assert.equal(answer.status, 200, answer.text);
   assert.deepEqual(await entries(), [before[0], writer("人気のない道。", "ヒトケ'ノ/ナ'イ/ミチ。"), before[2]]);

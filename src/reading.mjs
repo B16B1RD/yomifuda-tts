@@ -11,7 +11,7 @@ export const oneMora = (kana, small) => kana.length === 1 && kana !== "ー" && S
 const lengthens = (before, phones) => phones.length === 1 && ["ou", "ei"].includes(before + phones[0]);
 
 /** 読みのモーラ { kana, marks: 後ろの ' / _, first: 句の初めか, phones }。文末の印は除く。 */
-function units(reading) {
+export function units(reading) {
   return reading.replace(/[。？！]/g, "").split(/(?<=[/_])/).flatMap((phrase) => {
     const phones = morasOf(phrase.replace(/['/_]/g, ""));
     const out = [];
@@ -66,7 +66,8 @@ export const iu = (moras) => moras.map((mora, k) => (mora.join() === "i" && mora
 
 export const sameMoras = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const compared = (reading) => iu(normalized(morasOfReading(reading)));
+/** 比べるときの読みの音。書き方だけが違う長音と、イウ・ユウ をそろえたもの。 */
+export const compared = (reading) => iu(normalized(morasOfReading(reading)));
 
 /** 2 つの読みの音が同じか。句・休み・文末・アクセントの違いは数えない。読めなかった（null）ものは、何とも同じでない。 */
 export const sameReading = (a, b) => a !== null && b !== null && sameMoras(compared(a), compared(b));
@@ -125,20 +126,4 @@ export function align(a, b) {
     }
   }
   return out;
-}
-
-/** 2 つの読みを、それぞれ、もう一方と音の違う所とそうでない所に分ける。[[{ text, differs }], [{ text, differs }]] */
-export function differences(...readings) {
-  const pairs = align(...readings.map((reading) => compared(reading).map(String)));
-  return readings.map((reading, side) => {
-    const same = new Set(pairs.map((pair) => pair[side])), out = [];
-    units(reading).forEach(({ kana, marks }, i) => {
-      const differs = !same.has(i), last = out[out.length - 1];
-      if (last?.differs === differs) last.text += kana + marks;
-      else out.push({ text: kana + marks, differs });
-    });
-    const mark = /[。？！]$/.exec(reading)?.[0];
-    if (mark) out.push({ text: mark, differs: false });
-    return out;
-  });
 }

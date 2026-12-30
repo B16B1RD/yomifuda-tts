@@ -741,6 +741,49 @@ test("確認画面は確認待ちの文だけを出し、キーボードだけ�
   assert.deepEqual((await entries()).map(({ reading, by }) => [reading, by]), [["マ'エノ/ブ'ン。", "agreed"], ["ヒトケノナイミチ。", "writer"], ["イチバエ/イク。", "writer"], ["ア'トノ/ブ'ン。", "agreed"]]);
 });
 
+test("確認画面は、候補の違う所だけを選べ、声の下がる所と区切りを、マウスでもキーボードでも動かせる", async (t) => {
+  const { url, entries } = await reviewed(t);
+  const page = await open(t, url);
+  const form = page.locator("#list form").first(), input = form.locator("input[type=text]"), board = form.getByRole("group", { name: "声の下がる所と区切り" });
+  const pressed = () => form.locator(".part").evaluateAll((all) => all.map((node) => [node.textContent, node.getAttribute("aria-pressed"), node.disabled]));
+  // Mecari は区切りを付けないので、ノ と ミ の前の境がそろわず、文の全体が 1 つの違う所になる。
+  assert.deepEqual(await pressed(), [["ヒトケノナイミチ", "true", false], ["ニンキノ/ナ'イ/ミチ", "false", false]]);
+  await input.fill("ニンキノ/ナイミチ。");
+  assert.deepEqual((await pressed()).map(([, on, off]) => [on, off]), [["false", false], ["false", false]]);
+  await form.getByRole("button", { name: "chibi-yomi の ニンキノ/ナ'イ/ミチ を使う" }).click();
+  assert.equal(await input.inputValue(), "ニンキノ/ナ'イ/ミチ。");
+  assert.ok(await form.getByLabel("chibi-yomi", { exact: false }).first().isChecked());
+
+  // 下がる所を動かし、もう一度押して平らにする。句の境は、休み、区切り無しの順に変わる。
+  await board.getByRole("button", { name: "2 番目の「ン」の後で下げる" }).click();
+  assert.equal(await input.inputValue(), "ニン'キノ/ナ'イ/ミチ。");
+  assert.equal(await form.locator(":checked").count(), 0);
+  assert.equal(await board.locator(".mora[aria-pressed=true]").first().textContent(), "ン");
+  await page.keyboard.press("Enter");
+  assert.equal(await input.inputValue(), "ニンキノ/ナ'イ/ミチ。");
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"]) await page.keyboard.press(key);
+  assert.equal(await input.inputValue(), "ニンキノ_ナ'イ/ミチ。");
+  await page.keyboard.press("Space");
+  assert.equal(await input.inputValue(), "ニンキノナ'イ/ミチ。");
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "4 番目の「ノ」の後の区切り: 無し");
+  // Tab で止まるのは、並びの中の 1 か所だけ。
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "読み: 人気のない道。");
+
+  // 書いている途中の読みでは、押せない。置けない区切りは、欄を変えずに理由を出す。
+  await input.fill("ニンキ");
+  assert.equal(await board.evaluate((node) => node.inert), true);
+  assert.ok((await pressed()).every(([, , off]) => off));
+  await input.fill("ミッチー。");
+  await board.getByRole("button", { name: "3 番目の「チ」の後の区切り: 無し" }).click();
+  await form.getByText(/ここには区切りを置けません/).waitFor();
+  assert.equal(await input.inputValue(), "ミッチー。");
+  await board.getByRole("button", { name: "1 番目の「ミ」の後で下げる" }).click();
+  await form.getByRole("button", { name: "この読みで決める" }).click();
+  await page.waitForFunction(() => document.querySelectorAll("#list form").length === 1);
+  assert.deepEqual((await entries())[1], { text: "人気のない道。", reading: "ミ'ッチー。", by: "writer" });
+});
+
 test("確認画面で語を選んで読みを足すと、読み直して確認待ちが減り、書きかけの読みは残る", async (t) => {
   const { url, dir, entries } = await reviewed(t);
   const page = await open(t, url);

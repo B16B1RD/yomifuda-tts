@@ -10,26 +10,18 @@ import { Failure } from "./failure.mjs";
 import { loadReaders, voiceModel } from "./models.mjs";
 import { openPage, rowsOf, save, shown } from "./page.mjs";
 import { files, VOICE_PATH } from "./publish.mjs";
-import { differences } from "./reading.mjs";
 import { openSite } from "./site.mjs";
 import { saveWord, wordError } from "./words.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json" };
-const screen = (name) => fileURLToPath(new URL(`review/${name}`, import.meta.url));
+const source = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 class Refused extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
-}
-
-/** 2 つの候補を、もう一方と音の違う所が分かる形にする。読めなかった候補は null。 */
-function shownCandidates({ mecari, "chibi-yomi": yomi }) {
-  const whole = (reading) => [{ text: reading, differs: false }];
-  const [a, b] = mecari === null || yomi === null ? [whole(mecari), whole(yomi)] : differences(mecari, yomi);
-  return { mecari: mecari === null ? null : { reading: mecari, parts: a }, "chibi-yomi": yomi === null ? null : { reading: yomi, parts: b } };
 }
 
 /** 画面に出す 1 ページ分。`path` は、decide に返してもらう、ページの名前。 */
@@ -41,7 +33,7 @@ function stateOf(page) {
       const nth = seen.get(text) ?? 0;
       seen.set(text, nth + 1);
       const { by = null, reading, candidates, previous } = rows[i] ?? {};
-      return { text, nth, by, reading, previous, candidates: candidates && shownCandidates(candidates) };
+      return { text, nth, by, reading, previous, candidates };
     }),
   };
 }
@@ -110,7 +102,8 @@ export async function reviewSite(site, options = {}) {
 async function show(target, { voice = voiceModel, load = loadReaders, print = console.log }) {
   await target.state();
   const assets = await files();
-  const statics = new Map([["/", screen("index.html")], ["/review.mjs", screen("review.mjs")], ["/review.css", screen("review.css")],
+  const statics = new Map([["/", source("review/index.html")], ["/review.mjs", source("review/review.mjs")], ["/review.css", source("review/review.css")],
+                           ["/edit.mjs", source("edit.mjs")], ["/reading.mjs", source("reading.mjs")],
                            ...Array.from(assets, ([to, from]) => [`/yomifuda/${to}`, from])]);
   let hosts;
   // 続けて決めたときに、前の書き込みを読み落とさないように、1 つずつ書く。

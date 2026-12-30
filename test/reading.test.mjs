@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { layer1 } from "chibi-runtime/tts";
-import { differences, sameReading, spokenForm } from "../src/reading.mjs";
+import { sameReading, spokenForm } from "../src/reading.mjs";
 import { read } from "../src/read.mjs";
 
 const recorded = JSON.parse(await readFile(new URL("fixtures/layer1.json", import.meta.url), "utf8"));
@@ -51,17 +51,6 @@ test("音が同じなら同じ読みとみなし、アクセント・区切り�
   assert.ok(!sameReading("ア。", ""));
   assert.ok(sameReading("", ""));
   assert.ok(!sameReading(null, null));
-});
-
-test("2 つの読みの違う所だけを示す", () => {
-  const marked = (a, b) => differences(a, b).map((parts) => parts.map(({ text, differs }) => (differs ? `[${text}]` : text)).join(""));
-  assert.deepEqual(marked("ニンキノ/ナイ/ミチ。", "ヒトケ'ノ/ナ'イ/ミチ。"), ["[ニンキ]ノ/ナイ/ミチ。", "[ヒトケ']ノ/ナ'イ/ミチ。"]);
-  assert.deepEqual(marked("トウキョウト。", "トーキョーフ。"), ["トウキョウ[ト]。", "トーキョー[フ]。"]);
-  assert.deepEqual(marked("イッタ。", "イッタ'？"), ["イッタ。", "イッタ'？"]);
-  // 後ろの イ と前の イ をそろえても、そろう数は同じ。色が 1 か所にまとまる方を選び、2 つの読みの同じ所に付ける。
-  assert.deepEqual(marked("ヒトケノナ'イ/ミチオ/アル'イテ_シジョーエ/イキマ'シタ。", "ニンキノ/ナ'イ/ミチヲ/アル'イテ_イ'チバエ/イキマ'シタ。"),
-                   ["[ヒトケ]ノナ'イ/ミチオ/アル'イテ_[シジョー]エ/イキマ'シタ。", "[ニンキ]ノ/ナ'イ/ミチヲ/アル'イテ_[イ'チバ]エ/イキマ'シタ。"]);
-  assert.deepEqual(marked("バイイ。", "バヨイ。"), ["バ[イ]イ。", "バ[ヨ]イ。"]);
 });
 
 const readers = (yomi, mecari = () => "") => ({ yomi: { read: (text) => JSON.stringify(yomi(text)) }, mecari: { reading: mecari } });

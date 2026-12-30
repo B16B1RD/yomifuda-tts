@@ -36,6 +36,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .articles li { margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .articles li > a { font-size: 1.125rem; font-weight: 600; }
 .articles p { margin: 0.25rem 0 0; color: var(--soft); font-size: 0.9375rem; }
+video { display: block; width: 100%; height: auto; }
 /* トップの聴き比べ。読みの違いは、色のほかに、線の形と、添えた文でも分かる。 */
 .compare h2 { margin-top: 2rem; }
 .compare ul { list-style: none; margin: 0; padding: 0; }

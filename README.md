@@ -72,8 +72,8 @@ npm run demo
 
 ## 自分のページに足す
 
-`npx` で GitHub から直接取って動かします。clone は不要です。
-用意するものは、[Node.js](https://nodejs.org/) 22 以上と Git、Chromium 系のブラウザーか Firefox です。
+[npm](https://www.npmjs.com/package/yomifuda-tts) で公開しているので、`npx` で動かせます。clone は不要です。
+用意するものは、[Node.js](https://nodejs.org/) 22 以上と、Chromium 系のブラウザーか Firefox です。
 
 ページはどこに置いてあってもかまいません。この節の例では、`my-site` というディレクトリに `article.html` を置きます。コマンドは、どれも `my-site` の中で実行します。
 
@@ -112,11 +112,10 @@ npm run demo
 ### 2. 疑わしい文を選び出す（check）
 
 ```sh
-npx --allow-git=all github:B16B1RD/yomifuda-tts check article.html
+npx yomifuda-tts check article.html
 ```
 
-初めて実行するときと、このリポジトリが更新された後に実行するときは、npx が `Ok to proceed? (y)` と確認します。`y` を入力して進みます。
-`--allow-git=all` は、Git からの取得を npx に許す指定です。npm 12 は、これが無いと `EALLOWGIT` のエラーで止まります。npm 10 と 11 でも、付けたままで動きます。`Unknown cli config "--allow-git"` という警告が出ることがありますが、そのまま進めてかまいません。
+初めて実行するときと、新しいバージョンが出た後に実行するときは、npx が `Ok to proceed? (y)` と確認します。`y` を入力して進みます。
 
 初めの 1 回だけ、2 つの読み手のモデル（合わせて 32.3 MB）を huggingface.co からダウンロードします。上の例では、次のように出ます。
 
@@ -131,14 +130,14 @@ npx --allow-git=all github:B16B1RD/yomifuda-tts check article.html
 ```
 
 読みは `article.yomi.json` に書かれます。1 文が 1 行なので、Git で管理すると、変わった読みが差分で分かります。
-なお、表示に出てくる `yomifuda …` は、`npx --allow-git=all github:B16B1RD/yomifuda-tts …` のことです。
+なお、表示に出てくる `yomifuda …` は、`npx yomifuda-tts …` のことです。
 
 「429 Too Many Requests」と出たときの対処、モデルの保存先と消し方、他人の作った HTML を check にかけるときの注意は、[手元で動かす](#手元で動かす)にあります。
 
 ### 3. 読みを決める（review）
 
 ```sh
-npx --allow-git=all github:B16B1RD/yomifuda-tts review article.html
+npx yomifuda-tts review article.html
 ```
 
 出てきた URL をブラウザーで開きます。この画面は、自分のパソコンの中だけで動きます。確認待ちの文ごとに、次のように決めます。
@@ -161,7 +160,7 @@ check で出た例の文は、2 つの読みが半分ずつ正しいので、欄
 ### 4. 配るファイルを書き出す（publish）
 
 ```sh
-npx --allow-git=all github:B16B1RD/yomifuda-tts publish article.html yomifuda
+npx yomifuda-tts publish article.html yomifuda
 ```
 
 `yomifuda/` に、読み上げのプログラムと声のモデルが置かれます（25 個、合わせて約 3.6 MB）。
@@ -200,7 +199,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 check と review で読みを決めてから実行します。publish は、MP3 だけを配るなら要りません。
 
 ```sh
-npx --allow-git=all github:B16B1RD/yomifuda-tts mp3 article.html article.mp3
+npx yomifuda-tts mp3 article.html article.mp3
 ```
 
 上の例のページでは、次のように出ます。

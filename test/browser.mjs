@@ -461,6 +461,129 @@ test("同じ声と速さと高さを入れ直しても、読み直さない。�
   assert.deepEqual(await heard(page), []);
 });
 
+/** 記事の中の `text` の真ん中を [x, y] ずらした所を押す。`press` は、押し方。 */
+async function pressText(page, text, [dx, dy] = [0, 0], press = (x, y) => page.mouse.click(x, y)) {
+  const [x, y] = await page.locator("article").evaluate((root, wanted) => {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = new Range();
+    while (!texts.nextNode().data.includes(wanted));
+    range.setStart(texts.currentNode, texts.currentNode.data.indexOf(wanted));
+    range.setEnd(texts.currentNode, range.startOffset + wanted.length);
+    const { left, top, width, height } = range.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  }, text);
+  await press(x + dx, y + dy);
+}
+
+test("読み上げている間に記事の文を押すと、その文から読み、前の音はもう鳴らない。始める前と終わった後は、押しても何も起きない", async (t) => {
+  const { page, requests } = await telling(t);
+  await page.waitForLoadState("networkidle");
+  const before = await page.locator("article").evaluate((node) => node.outerHTML), opened = requests.length;
+  const sheets = await page.evaluate(() => document.adoptedStyleSheets.length);
+  await pressText(page, "行く。");
+  await page.waitForTimeout(300);
+  assert.equal(requests.length, opened);
+  assert.equal(await page.getByRole("button").textContent(), "読み上げる");
+
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.waitForTimeout(150);
+  assert.match(await page.getByRole("status").textContent(), /文を押すと/);
+  // 前へ戻り、先へ進む。
+  await page.evaluate(() => { events.length = 0; });
+  await pressText(page, "気の");
+  // 声ができる前から、押した文に色が付く。
+  assert.equal((await shown(page))[0], "人気の道");
+  await until(page, TOLD[0]);
+  assert.deepEqual(await shown(page), ["人気の道", "1 / 4 文"]);
+  await page.waitForTimeout(150);
+  await pressText(page, "行く。");
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ["mio", 0, false], ...whole("mio", 2)]);
+  assert.deepEqual(await events(page), [TOLD[0], ...TOLD.slice(2), "ended"]);
+  assert.equal(await page.locator("article").evaluate((node) => node.outerHTML), before);
+  // 残るのは、読んでいる文の色のスタイルだけ。
+  assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), sheets + 1);
+
+  await page.evaluate(() => { scrollTo(0, 0); levels.length = 0; });
+  await pressText(page, "行く。");
+  await page.waitForTimeout(300);
+  assert.deepEqual(await heard(page), []);
+  assert.equal(await page.getByRole("button").textContent(), "もう一度読み上げる");
+  // もう一度始めると、また初めから読む。
+  await page.evaluate(() => { events.length = 0; });
+  await page.getByRole("button").click();
+  await until(page, TOLD[0]);
+});
+
+test("一時停止中に文を押すと、そこから読み始める。声の読み込み中に押すと、初めからその文を読む", async (t) => {
+  const { page } = await telling(t);
+  await page.getByRole("button").click();
+  await until(page, TOLD[1]);
+  await page.waitForTimeout(150);
+  await page.getByRole("button").click();
+  await until(page, "paused");
+  await pressText(page, "気の");
+  await until(page, "ended");
+  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("mio")]);
+  assert.deepEqual(await events(page), ["playing", TOLD[0], TOLD[1], "paused", "playing", ...TOLD, "ended"]);
+
+  const { url } = await serve(t), slow = await open(t, url);
+  await slow.getByRole("button").click();
+  await slow.getByText("声を読み込んでいます").waitFor();
+  await pressText(slow, "行く。");
+  assert.equal(await slow.getByRole("button").textContent(), "準備中");
+  await until(slow, "ended");
+  assert.deepEqual(await events(slow), ["playing", ...TOLD.slice(2), "ended"]);
+});
+
+test("リンク、文字の選択、修飾キー、余白では、文へ移らない。ルビや行の間は近い文に、確かめていない文は次の文に移る", async (t) => {
+  const { url } = await serve(t, { worker: FAKE_WORKER.replace("0.4", "3") }), page = await open(t, url, { hasTouch: true });
+  await page.addStyleTag({ content: "article { line-height: 2; }" });
+  await page.getByRole("button").click();
+  await until(page, TOLD[0]);
+  const stays = async (what, act) => {
+    await page.evaluate(() => { events.length = 0; });
+    await act();
+    await page.waitForTimeout(120);
+    assert.deepEqual(await events(page), [], what);
+  };
+  const moves = async (to, act) => {
+    await page.evaluate(() => { events.length = 0; });
+    await act();
+    await until(page, to);
+    assert.deepEqual(await events(page), [to]);
+  };
+  const select = (text) => page.locator("article").evaluate((root, wanted) => {
+    const node = [...root.querySelector("p").childNodes].find(({ data }) => data?.includes(wanted));
+    getSelection().setBaseAndExtent(node, 0, node, 1);
+  }, text);
+  await stays("リンク", () => pressText(page, "れ"));
+  assert.match(page.url(), /#x$/);
+  await page.evaluate(() => scrollTo(0, 0));
+  await stays("Shift", () => pressText(page, "行く。", [0, 0], async (x, y) => { await page.keyboard.down("Shift"); await page.mouse.click(x, y); await page.keyboard.up("Shift"); }));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await stays("ドラッグで選ぶ", () => pressText(page, "行く。", [0, 0], async (x, y) => {
+    await page.mouse.move(x - 15, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 15, y, { steps: 4 });
+    await page.mouse.up();
+  }));
+  await select("今日");
+  await stays("選んだ文字を外す", () => pressText(page, "行く。"));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await stays("行の右の余白", () => pressText(page, "行く。", [300, 0]));
+  await stays("ページが受け止めた押し", async () => {
+    await page.evaluate(() => document.querySelector("article p").addEventListener("click", (event) => event.preventDefault(), { once: true }));
+    await pressText(page, "行く。");
+  });
+  await moves(TOLD[2], () => pressText(page, "ひがし"));
+  await moves(TOLD[1], () => pressText(page, "今日は", [0, 12]));
+  await moves(TOLD[2], () => pressText(page, "行く。", [0, 0], (x, y) => page.touchscreen.tap(x, y)));
+  // 続きを読んだだけで着く文にならないように、離れた所から押す。
+  await moves(TOLD[0], () => pressText(page, "気の"));
+  await moves(TOLD[3], () => pressText(page, "まだ確かめ"));
+});
+
 /** 偽の声で組み立てたデモの公開物を配り、その URL を返す。 */
 async function demo(t) {
   const dir = await temporary(t), out = join(dir, "site"), model = join(dir, "voice.gguf");

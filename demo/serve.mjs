@@ -29,8 +29,15 @@ export async function serveFiles(root, { port = 0, served = () => {} } = {}) {
   const server = createServer(async (request, response) => {
     const file = fileOf(root, request.url), body = file && await readFile(file).catch(() => null);
     if (!body) return response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("ありません。");
-    served(file.slice(root.length), body.length);
-    response.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Content-Length": body.length }).end(body);
+    // 動画の途中へ移るとき、ブラウザーは Range で一部だけを求める。応えないと、動画は初めに戻る。
+    const headers = { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Accept-Ranges": "bytes" };
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range);
+    const start = Number(range?.[1] ?? 0), end = Math.min(body.length, range?.[2] ? Number(range[2]) + 1 : body.length);
+    if (range && start >= end) return response.writeHead(416, { "Content-Range": `bytes */${body.length}` }).end();
+    const part = body.subarray(start, end);
+    if (range) headers["Content-Range"] = `bytes ${start}-${end - 1}/${body.length}`;
+    served(file.slice(root.length), part.length);
+    response.writeHead(range ? 206 : 200, { ...headers, "Content-Length": part.length }).end(part);
   });
   await new Promise((done, failed) => server.once("error", failed).listen(port, "127.0.0.1", done));
   return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };

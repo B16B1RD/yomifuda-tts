@@ -39,6 +39,19 @@ test("デモの配信は、置き場の中のファイルだけを、動く種�
   for (const path of ["..%2fsecret.txt", "%2e%2e/secret.txt", "none.html", "%E3"]) assert.equal((await fetch(url + path)).status, 404, path);
 });
 
+test("デモの配信は、動画の途中へ移れるように、求められた範囲だけを返す", async (t) => {
+  const root = await temporary(t) + sep;
+  await writeFile(`${root}a.mp4`, "0123456789");
+  const { url, close } = await serveFiles(root);
+  t.after(close);
+  const get = (range) => fetch(`${url}a.mp4`, { headers: range ? { Range: range } : {} });
+  for (const [range, status, content, text] of [[null, 200, null, "0123456789"], ["bytes=4-", 206, "bytes 4-9/10", "456789"], ["bytes=2-3", 206, "bytes 2-3/10", "23"],
+    ["bytes=8-99", 206, "bytes 8-9/10", "89"], ["bytes=10-", 416, "bytes */10", ""]]) {
+    const response = await get(range);
+    assert.deepEqual([response.status, response.headers.get("content-range"), await response.text()], [status, content, text], range);
+  }
+});
+
 const PAGES = ["index", "video", ...ARTICLES].map((name) => `${name}.html`);
 const LICENSE = "https://creativecommons.org/licenses/by/4.0";
 // 記事ごとの、権利表示に要るもの。says と credits は、空白を除いた文と照らす。credits は、記事のページにだけある。リンクは、この URL で始まればよい。

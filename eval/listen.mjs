@@ -11,15 +11,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { load as loadRecognizer } from "chibi-runtime/asr";
-import { layer1, limitPeak, load as loadVoice } from "chibi-runtime/tts";
+import { layer1, limitPeak } from "chibi-runtime/tts";
 import { ARTICLES } from "../demo/serve.mjs";
 import { ensure, modelsDir, ofCatalog, voiceModel } from "../src/models.mjs";
+import { loadSpeaker } from "../src/mp3.mjs";
 import { morasOfReading } from "../src/reading.mjs";
 import { parse } from "../web/readings.mjs";
-import { readerOf, say } from "../web/say.mjs";
+import { say } from "../web/say.mjs";
 import { distance, RULES, shortDiff } from "./score.mjs";
 
-const VOICE = "mio";
+const VOICE = "shitora";
 const EACH = 20;
 // モーラの 1 割より多く違えば、大きく違う文とみなす。
 const FAR = 0.1;
@@ -41,7 +42,7 @@ function resampled(audio) {
 
 async function listener() {
   const options = { base: pathToFileURL(modelsDir()).href, cache: false };
-  const [speaker, recognizer] = await Promise.all([loadVoice("chibi-tts", { ...options, reader: readerOf(layer1) }), loadRecognizer("chibi-asr", options)]);
+  const [speaker, recognizer] = await Promise.all([loadSpeaker(), loadRecognizer("chibi-asr", options)]);
   parentPort.on("message", ({ i, reading }) => {
     const audio = say(speaker, { layer1, limitPeak }, reading, { voice: VOICE, speed: 1 });
     const ear = recognizer.listen();
@@ -80,7 +81,7 @@ function report({ all, articles, far }) {
     row("違ったモーラ", (a) => `${a.wrong}（${percent(a.wrong, a.moras)}）`), row("すべて同じだった文", (a) => a.exact), row("大きく違った文", (a) => a.far),
   ].join("\n");
   return `# 声が、確かめた読みのとおりに話しているか（機械による目安）\n\n${table}\n\n`
-    + `${all ? "3 本の全部の文" : `記事ごとに等間隔に選んだ ${EACH} 文`}の commit した読みを、chibi-tts（${VOICE}）に話させ、chibi-asr（int8）が音から書いたカナと、モーラごとに比べた。`
+    + `${all ? "3 本の全部の文" : `記事ごとに等間隔に選んだ ${EACH} 文`}の commit した読みを、chibi-tts-shitora（${VOICE}）に話させ、chibi-asr（int8）が音から書いたカナと、モーラごとに比べた。`
     + `違ったモーラは、抜けた・増えた・替わった数の合計。長音の書き方の違いと、イウ と ユウ の違いは数えない。\n\n`
     + `聞き取りのモデルも間違えるので、この割合は、声の誤りの割合ではない。アクセントは比べていない。人が聴いて確かめたものでもない。\n\n`
     + `## 大きく違った文（モーラの ${100 * FAR}% より多い）\n\n`

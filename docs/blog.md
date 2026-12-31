@@ -62,7 +62,7 @@ const readings = `${Astro.url.pathname.replace(/(\/|\.html)$/, "")}.yomi.json`;
 読み上げのボタンを出したい所には、次の行を足します。`id="article"` の要素の中でも外でもかまいません。
 
 ```astro
-{yomifuda && <yomifuda-player for="article" readings={readings} voice="mio"></yomifuda-player>}
+{yomifuda && <yomifuda-player for="article" readings={readings} voice="shitora"></yomifuda-player>}
 ```
 
 声や速さの決め方は、[README の属性の表](../README.md#1-ページに-2-行を足す)にあります。

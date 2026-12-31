@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { fetchChecked, fetchModel, resolve } from "chibi-runtime";
 import { load as loadYomi } from "chibi-runtime/yomi";
 import { loadMecari } from "chibi-runtime-mecari";
+import { MODEL, MODEL_PATH, MODEL_URL } from "../web/model.mjs";
 import { Failure } from "./failure.mjs";
 
 // files.mjs は chibi-runtime-mecari の exports に無い。版を固定しているので、ファイルを直接読む。
@@ -19,13 +20,12 @@ export const ofCatalog = (name) => {
   const { entry, file } = resolve(name);
   return { path: join(entry.name, file.file), size: file.size, get: (options) => fetchModel(name, options) };
 };
-const VOICE = ofCatalog("chibi-tts");
+/** カタログに無いモデル。`want` の大きさと SHA-256 を確かめる。 */
+const pinned = (path, url, want) => ({ path, size: want.size, get: ({ base }) => fetchChecked(base ? `${base}/${path}` : url, want, { cache: false }) });
+const VOICE = pinned(MODEL_PATH, MODEL_URL, MODEL);
 const YOMI = [ofCatalog("chibi-yomi"), ofCatalog("chibi-yomi:words")];
-const MECARI = {
-  path: join("mecari-web", mecari.model.file), size: mecari.model.size,
-  get: ({ base }) => fetchChecked(base ? `${base}/mecari-web/${mecari.model.file}`
-    : `https://huggingface.co/${mecari.repository}/resolve/${mecari.revision}/${mecari.model.file}`, mecari.model, { cache: false }),
-};
+const MECARI = pinned(`mecari-web/${mecari.model.file}`,
+  `https://huggingface.co/${mecari.repository}/resolve/${mecari.revision}/${mecari.model.file}`, mecari.model);
 
 /** モデルのファイルの場所。手元に無ければ取り、あれば壊れていないことを確かめる。 */
 export async function ensure({ path, size, get }) {

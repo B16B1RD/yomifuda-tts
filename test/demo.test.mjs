@@ -5,10 +5,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { layer1 } from "chibi-runtime/tts";
 import { parseHTML } from "linkedom";
-import catalog from "../node_modules/chibi-runtime/js/catalog.mjs";
 import { build, VIDEO } from "../demo/build.mjs";
 import { ARTICLES, serveFiles } from "../demo/serve.mjs";
 import { check } from "../src/check.mjs";
+import { MODEL } from "../web/model.mjs";
 import { readingError } from "../web/readings.mjs";
 import { files, publish, VOICE_PATH } from "../src/publish.mjs";
 import { temporary } from "./fake.mjs";
@@ -128,6 +128,8 @@ test("どのページにも、非公式の派生であることと、記事の�
     const footer = document.querySelector("footer"), top = name === "index.html";
     assert.ok(footer, `${name} にフッターが無い`);
     assert.match(plain(footer), /非公式/, name);
+    // 紹介動画の声は、前のモデルで録ったもの。
+    if (name !== "video.html") assert.ok(links(footer).includes("https://huggingface.co/pipolll/chibi-tts-shitora"), `${name} に、声のモデルへのリンクが無い`);
     assert.match(plain(footer), /SimulacraInc\./, name);
     for (const url of ["https://github.com/simulacra-inc/chibi-tts", "https://github.com/B16B1RD/yomifuda-tts"]) assert.ok(links(footer).some((href) => href.startsWith(url)), `${name} のフッターに ${url} へのリンクが無い`);
     for (const article of top ? ARTICLES : name === "video.html" ? [] : [name.replace(".html", "")]) {
@@ -142,9 +144,8 @@ test("どのページにも、非公式の派生であることと、記事の�
 });
 
 test("トップに書いた声のモデルの大きさは、取りに行くファイルと同じ", async (t) => {
-  const { pages } = await built(t), { files: models } = catalog.models.find((model) => model.name === "chibi-tts");
-  const size = models.filter(({ type }) => type === "int4").reduce((sum, file) => sum + file.size, 0);
-  assert.match(plain(pages.get("index.html").body), new RegExp(`(?<![\\d.])${(size / 1e6).toFixed(1).replace(".", "\\.")}MB`));
+  const { pages } = await built(t);
+  assert.match(plain(pages.get("index.html").body), new RegExp(`(?<![\\d.])${(MODEL.size / 1e6).toFixed(1).replace(".", "\\.")}MB`));
 });
 
 test("トップの聴き比べは、同じ文の 3 つの読みで、ルビと声に渡す読みがそろっている", async (t) => {

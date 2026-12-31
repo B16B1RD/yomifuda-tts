@@ -20,7 +20,7 @@ const FIRST = "<p>市場の朝。終わり。</p>", SECOND = "<p>市場へ。終
 const writer = (text, reading) => ({ text, reading, by: "writer" });
 const agreed = (text, reading) => ({ text, reading, by: "agreed" });
 const html = (readings, article, title, script = "") => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${title}</title>${script && `<script type="module" src="${script}"></script>`}</head><body>
-<yomifuda-player for="article" readings="${readings}" voice="mio"></yomifuda-player><article id="article">${article}</article></body></html>`;
+<yomifuda-player for="article" readings="${readings}" voice="shitora"></yomifuda-player><article id="article">${article}</article></body></html>`;
 
 /** 記事が 2 つあるサイト。build は、置き場を空にして作り直す。 */
 async function blog(t, { config = {}, base = "" } = {}) {

@@ -92,7 +92,7 @@ async function toTheEnd(browser) {
   try {
     const rows = [["今日は晴れ。", "キョ'ーワ/ハレ'。"], ["散歩に行く。", "サンポニ/イク。"], ["終わり。", "オワリ。"]];
     await writeFile(join(dir, "page.html"), `<!doctype html><html lang="ja"><meta charset="utf-8"><title>短いページ</title><script type="module" src="yomifuda/yomifuda.mjs"></script>`
-      + `<yomifuda-player for="article" readings="page.yomi.json" voice="mio"></yomifuda-player><article id="article"><p>${rows.map(([text]) => text).join("")}</p></article></html>`);
+      + `<yomifuda-player for="article" readings="page.yomi.json" voice="shitora"></yomifuda-player><article id="article"><p>${rows.map(([text]) => text).join("")}</p></article></html>`);
     await writeFile(join(dir, "page.yomi.json"), JSON.stringify({ format: "yomifuda-readings 1", sentences: rows.map(([text, reading]) => ({ text, reading, by: "writer" })) }));
     assert.equal(await publish(join(dir, "page.html"), join(dir, "yomifuda"), { print() {} }), 0);
     const files = [], site = await serveFiles(dir + sep, { served: (path, bytes) => files.push({ path, bytes }) });

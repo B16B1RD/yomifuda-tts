@@ -13,7 +13,7 @@ import { parseHTML } from "linkedom";
 import { build } from "../demo/build.mjs";
 import { ARTICLES, serveFiles } from "../demo/serve.mjs";
 import { check, checkSite } from "../src/check.mjs";
-import { publish } from "../src/publish.mjs";
+import { publish, VOICE_PATH } from "../src/publish.mjs";
 import { review, reviewSite } from "../src/review.mjs";
 import { loadSite } from "../src/site.mjs";
 import { collect } from "../web/text.mjs";
@@ -36,7 +36,7 @@ const FAKE_WORKER = `
 onmessage = ({ data: { id, type, reading } }) => {
   if (type === "load") {
     postMessage({ type: "progress", fraction: 0.5 });
-    return setTimeout(() => postMessage({ id, result: { voices: ["yamato", "mio"] } }), 150);
+    return setTimeout(() => postMessage({ id, result: { voices: ["yamato", "shitora"] } }), 150);
   }
   const audio = Float32Array.from({ length: 24000 * 0.4 }, (_, i) => 0.1 * Math.sin(i / 10));
   postMessage({ id, result: { audio, sampleRate: 24000 } });
@@ -45,7 +45,7 @@ onmessage = ({ data: { id, type, reading } }) => {
 const FAKE_RUNTIME = `
 export { layer1 } from "./layer1.mjs";
 export const limitPeak = () => {};
-const LOUDNESS = { yamato: 0.1, mio: 0.2 };
+const LOUDNESS = { yamato: 0.1, shitora: 0.2 };
 export const load = async () => ({
   voices: Object.keys(LOUDNESS), maxTokens: 512, sampleRate: 24000, utterances: (reading) => [reading],
   synthesizer: { synthesize: (reading, _, voice, speed, shift) => new Float32Array(24000 * 0.4 / speed).fill(LOUDNESS[voice] * Math.exp(shift)) },
@@ -67,6 +67,13 @@ let browser;
 before(async () => { browser = await playwright[BROWSER].launch(); });
 after(() => browser?.close());
 
+const FAKE_FETCH = "export const fetchChecked = async () => null;";
+/** 置いた chibi-runtime の tts.mjs を `runtime` に替え、偽の声のモデルを確かめずに受け取らせる。 */
+async function fakeRuntime(out, runtime) {
+  await writeFile(join(out, "chibi-runtime/js/tts.mjs"), runtime);
+  await writeFile(join(out, "chibi-runtime/js/fetch.mjs"), FAKE_FETCH);
+}
+
 /** 配ったページを出し、要求の道筋を残す。`worker` は worker.mjs を、`runtime` は chibi-runtime の tts.mjs を差し替える。 */
 async function serve(t, { worker = FAKE_WORKER, runtime = null, rows = ROWS } = {}) {
   const place = await site(t, ARTICLE), requests = [];
@@ -76,7 +83,7 @@ async function serve(t, { worker = FAKE_WORKER, runtime = null, rows = ROWS } = 
   assert.equal(await publish(place.page, join(place.dir, "yomifuda"), { voice: async () => voice, print() {} }), 0);
   await place.save(rows);
   if (worker) await writeFile(join(place.dir, "yomifuda/worker.mjs"), worker);
-  if (runtime) await writeFile(join(place.dir, "yomifuda/chibi-runtime/js/tts.mjs"), runtime);
+  if (runtime) await fakeRuntime(join(place.dir, "yomifuda"), runtime);
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
     requests.push(pathname);
@@ -205,8 +212,8 @@ test("voice と speed と pitch は声に届き、省くと、初めの声と普
     await until(page, "ended");
     return page.evaluate(() => globalThis.heard);
   };
-  assert.deepEqual(await heard({ voice: "mio", speed: "2" }), [0.2, 0.2]);
-  assert.deepEqual(await heard({ voice: "mio", speed: "2", pitch: "1.5" }), [0.2, 0.3]);
+  assert.deepEqual(await heard({ voice: "shitora", speed: "2" }), [0.2, 0.2]);
+  assert.deepEqual(await heard({ voice: "shitora", speed: "2", pitch: "1.5" }), [0.2, 0.3]);
   assert.deepEqual(await heard({}), [0.4, 0.1]);
 });
 
@@ -215,10 +222,10 @@ const TELLING_RUNTIME = `
 export { layer1 } from "./layer1.mjs";
 export const limitPeak = () => {};
 export const load = async () => ({
-  voices: ["yamato", "mio"], maxTokens: 512, sampleRate: 24000, utterances: (reading) => [reading],
+  voices: ["yamato", "shitora"], maxTokens: 512, sampleRate: 24000, utterances: (reading) => [reading],
   synthesizer: { synthesize(reading, _, voice, speed, shift) {
     for (const from = performance.now(); performance.now() - from < 40;);
-    return new Float32Array(24000 * 0.6).fill((shift < 0 ? -1 : 1) * ((voice === "mio" ? 0.5 : 0) + 0.1 * ["ニ", "キ", "ヒ", "オ"].indexOf(reading[0]) + 0.1));
+    return new Float32Array(24000 * 0.6).fill((shift < 0 ? -1 : 1) * ((voice === "shitora" ? 0.5 : 0) + 0.1 * ["ニ", "キ", "ヒ", "オ"].indexOf(reading[0]) + 0.1));
   } },
   synthesize(reading, { voice, speed }) { return this.synthesizer.synthesize(reading, null, voice, speed, 0); },
 });`;
@@ -284,7 +291,7 @@ async function heard(page) {
     else if (level) runs.push({ level, seconds });
     before = level;
   }
-  return runs.map(({ level, seconds }) => [(level < 0 ? "低い " : "") + (Math.abs(level) > 5 ? "mio" : "yamato"), (Math.abs(level) - 1) % 5, seconds > 0.5]);
+  return runs.map(({ level, seconds }) => [(level < 0 ? "低い " : "") + (Math.abs(level) > 5 ? "shitora" : "yamato"), (Math.abs(level) - 1) % 5, seconds > 0.5]);
 }
 /** 続けて、同じ時に属性を変える。 */
 const set = (page, ...changes) => page.locator("yomifuda-player").evaluate((player, all) => { for (const [name, value] of all) player.setAttribute(name, value); }, changes);
@@ -321,9 +328,9 @@ test("読み上げの途中で声や速さや高さを変えると、いまの�
   await set(page, ["pitch", "0.8"]);
   assert.deepEqual(await shown(page), ["終わり。", "4 / 4 文"]);
   await until(page, "ended");
-  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ["yamato", 1, true], ["yamato", 2, false], ["yamato", 2, true], ["yamato", 3, false], ["低い yamato", 3, true]]);
+  assert.deepEqual(await heard(page), [["shitora", 0, true], ["shitora", 1, false], ["yamato", 1, true], ["yamato", 2, false], ["yamato", 2, true], ["yamato", 3, false], ["低い yamato", 3, true]]);
   // 作り直すのは、いまの文から後だけ。
-  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "mio", 1.5, 1), ...asks("キヒオ", "yamato", 1.5, 1), ...asks("ヒオ", "yamato", 0.8, 1), ...asks("オ", "yamato", 0.8, 0.8)]);
+  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "shitora", 1.5, 1), ...asks("キヒオ", "yamato", 1.5, 1), ...asks("ヒオ", "yamato", 0.8, 1), ...asks("オ", "yamato", 0.8, 0.8)]);
   assert.deepEqual(await events(page), ["playing", ...TOLD, "ended"]);
   // 声のモデルを動かす worker は、1 つを使い続ける。
   assert.equal(requests.filter((path) => path.endsWith("/worker.mjs")).length, 1);
@@ -340,11 +347,11 @@ test("一時停止中に声と速さと高さを変えても止まったまま�
   await page.waitForTimeout(900);
   assert.equal(await page.getByRole("button").textContent(), "続きを読み上げる");
   assert.deepEqual(await events(page), ["playing", TOLD[0], TOLD[1], "paused"]);
-  assert.ok((await heard(page)).every(([voice]) => voice === "mio"));
+  assert.ok((await heard(page)).every(([voice]) => voice === "shitora"));
   await page.getByRole("button").click();
   await until(page, "ended");
-  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("低い yamato", 1)]);
-  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "mio", 1, 1), ...asks("キヒオ", "yamato", 1.2, 0.8)]);
+  assert.deepEqual(await heard(page), [["shitora", 0, true], ["shitora", 1, false], ...whole("低い yamato", 1)]);
+  assert.deepEqual(await page.evaluate(() => asked), [...asks("ニキヒオ", "shitora", 1, 1), ...asks("キヒオ", "yamato", 1.2, 0.8)]);
 });
 
 test("止まっているときと準備中に声を変えると、次に読み始めるときの声になる。押すまでは何も取りに行かない", async (t) => {
@@ -363,7 +370,7 @@ test("止まっているときと準備中に声を変えると、次に読み�
     player.getAttribute = function (name) {
       if (name === "voice") {
         delete player.getAttribute;
-        change("mio");
+        change("shitora");
       }
       return getAttribute.call(this, name);
     };
@@ -376,7 +383,7 @@ test("止まっているときと準備中に声を変えると、次に読み�
       return postMessage.call(this, message, ...rest);
     };
     button.click();
-    change("mio");
+    change("shitora");
   });
   await until(page, "ended");
   assert.deepEqual(await page.evaluate(() => changed), Array(4).fill("準備中"));
@@ -387,13 +394,13 @@ test("止まっているときと準備中に声を変えると、次に読み�
 
   await page.evaluate(() => { levels.length = 0; events.length = 0; });
   const read = requests.length;
-  await setVoice(page, "mio");
+  await setVoice(page, "shitora");
   await page.waitForTimeout(300);
   assert.equal(requests.length, read);
   assert.equal(await page.getByRole("button").textContent(), "もう一度読み上げる");
   await page.getByRole("button").click();
   await until(page, "ended");
-  assert.deepEqual(await heard(page), whole("mio"));
+  assert.deepEqual(await heard(page), whole("shitora"));
 });
 
 test("続けて何度声や速さや高さを変えても、最後の声だけで、どの文も 1 度ずつ終わりまで読む", async (t) => {
@@ -403,7 +410,7 @@ test("続けて何度声や速さや高さを変えても、最後の声だけ�
   await page.evaluate(async () => {
     const player = document.querySelector("yomifuda-player");
     for (const wait of [0, 0, 30, 0, 70, 10, 0, 50, 0]) {
-      player.setAttribute("voice", player.getAttribute("voice") === "mio" ? "yamato" : "mio");
+      player.setAttribute("voice", player.getAttribute("voice") === "shitora" ? "yamato" : "shitora");
       if (wait) await new Promise((done) => setTimeout(done, wait));
     }
     levels.length = 0;
@@ -417,9 +424,9 @@ test("続けて何度声や速さや高さを変えても、最後の声だけ�
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await page.evaluate(() => { asked.length = 0; });
-  await set(page, ["pitch", "1.2"], ["voice", "mio"], ["speed", "1.2"], ["pitch", "1.1"], ["pitch", "1"], ["voice", "yamato"], ["speed", "0.9"], ["pitch", "0.9"], ["voice", "mio"], ["pitch", "0.8"]);
+  await set(page, ["pitch", "1.2"], ["voice", "shitora"], ["speed", "1.2"], ["pitch", "1.1"], ["pitch", "1"], ["voice", "yamato"], ["speed", "0.9"], ["pitch", "0.9"], ["voice", "shitora"], ["pitch", "0.8"]);
   await until(page, "ended");
-  assert.deepEqual(await page.evaluate(() => asked), asks("キヒオ", "mio", 0.9, 0.8));
+  assert.deepEqual(await page.evaluate(() => asked), asks("キヒオ", "shitora", 0.9, 0.8));
 
   // 間をあけて変えても、前に頼んだ音を待つ間に差し替わった分は頼まない。待たないと、変えるたびに 2 文ずつ頼んでしまう。
   await page.evaluate(() => { events.length = 0; });
@@ -435,7 +442,7 @@ test("続けて何度声や速さや高さを変えても、最後の声だけ�
   }, pitches);
   await until(page, "ended");
   const all = await page.evaluate(() => asked);
-  assert.deepEqual(all.slice(-3), asks("キヒオ", "mio", 0.9, 0.9));
+  assert.deepEqual(all.slice(-3), asks("キヒオ", "shitora", 0.9, 0.9));
   assert.ok(all.length <= pitches.length * 1.5, `${pitches.length} 回変えて、${all.length} 文を頼んだ`);
 });
 
@@ -445,16 +452,16 @@ test("同じ声と速さと高さを入れ直しても、読み直さない。�
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await page.waitForTimeout(150);
-  await set(page, ["voice", "mio"], ["speed", "1"], ["pitch", "1"]);
+  await set(page, ["voice", "shitora"], ["speed", "1"], ["pitch", "1"]);
   await until(page, "ended");
-  assert.deepEqual(await heard(page), whole("mio"));
+  assert.deepEqual(await heard(page), whole("shitora"));
 
   await page.evaluate(() => { events.length = 0; });
   await page.getByRole("button").click();
   await until(page, TOLD[1]);
   await setVoice(page, "hanako");
   await page.getByRole("button", { name: "もう一度試す" }).waitFor();
-  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*hanako.*yamato、mio/);
+  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*hanako.*yamato、shitora/);
   await page.waitForTimeout(100);
   await page.evaluate(() => { levels.length = 0; });
   await page.waitForTimeout(700);
@@ -498,7 +505,7 @@ test("読み上げている間に記事の文を押すと、その文から読�
   await page.waitForTimeout(150);
   await pressText(page, "行く。");
   await until(page, "ended");
-  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ["mio", 0, false], ...whole("mio", 2)]);
+  assert.deepEqual(await heard(page), [["shitora", 0, true], ["shitora", 1, false], ["shitora", 0, false], ...whole("shitora", 2)]);
   assert.deepEqual(await events(page), [TOLD[0], ...TOLD.slice(2), "ended"]);
   assert.equal(await page.locator("article").evaluate((node) => node.outerHTML), before);
   // 残るのは、読んでいる文の色のスタイルだけ。
@@ -524,7 +531,7 @@ test("一時停止中に文を押すと、そこから読み始める。声の�
   await until(page, "paused");
   await pressText(page, "気の");
   await until(page, "ended");
-  assert.deepEqual(await heard(page), [["mio", 0, true], ["mio", 1, false], ...whole("mio")]);
+  assert.deepEqual(await heard(page), [["shitora", 0, true], ["shitora", 1, false], ...whole("shitora")]);
   assert.deepEqual(await events(page), ["playing", TOLD[0], TOLD[1], "paused", "playing", ...TOLD, "ended"]);
 
   const { url } = await serve(t), slow = await open(t, url);
@@ -589,7 +596,7 @@ async function demo(t) {
   const dir = await temporary(t), out = join(dir, "site"), model = join(dir, "voice.gguf");
   await writeFile(model, "偽の声");
   await build(out, { voice: async () => model });
-  await writeFile(join(out, "yomifuda/chibi-runtime/js/tts.mjs"), FAKE_RUNTIME);
+  await fakeRuntime(join(out, "yomifuda"), FAKE_RUNTIME);
   const { url, close } = await serveFiles(out + sep);
   t.after(close);
   return url;
@@ -600,7 +607,7 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
   for (const name of ARTICLES) {
     const page = await open(t, `${url}${name}.html`, { viewport: { width: 360, height: 640 } });
     const player = page.locator("yomifuda-player"), select = page.getByRole("combobox", { name: "声", exact: true }), button = page.getByRole("button");
-    assert.deepEqual(await select.locator("option").allTextContents(), ["mio", "yamato"]);
+    assert.deepEqual(await select.locator("option").allTextContents(), ["shitora", "yamato"]);
     const height = page.getByRole("combobox", { name: "高さ", exact: true });
     assert.deepEqual(await height.locator("option").evaluateAll((all) => all.map(({ text, value }) => [text, value])),
                      [["高い", "1.2"], ["少し高い", "1.1"], ["そのまま", "1"], ["少し低い", "0.9"], ["低い", "0.8"], ["かなり低い", "0.7"]]);
@@ -611,8 +618,8 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
                      [["ゆっくり", "0.8"], ["少しゆっくり", "0.9"], ["ふつう", "1"], ["少し速い", "1.2"], ["速い", "1.4"]]);
     assert.equal(await pace.inputValue(), "1");
     assert.equal(await player.getAttribute("speed"), "1");
-    assert.equal(await select.inputValue(), "mio");
-    assert.equal(await player.getAttribute("voice"), "mio");
+    assert.equal(await select.inputValue(), "shitora");
+    assert.equal(await player.getAttribute("voice"), "shitora");
     // キーボードだけで、ボタンの次の欄へ進んで選ぶ。
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
@@ -628,10 +635,10 @@ test("デモの記事では、声と高さと速さを欄で選べ、欄はス�
     await page.keyboard.press("ArrowDown");
     assert.equal(await player.getAttribute("speed"), "1.2");
     // 高さと速さを選んだ後に声を選び直しても、高さと速さは残る。
-    await select.selectOption("mio");
+    await select.selectOption("shitora");
     const given = () => player.evaluate((node) => ["voice", "pitch", "speed"].map((name) => node.getAttribute(name)));
     const chosen = async () => [await select.inputValue(), await height.inputValue(), await pace.inputValue()];
-    assert.deepEqual([await given(), await chosen()], [["mio", "0.9", "1.2"], ["mio", "0.9", "1.2"]]);
+    assert.deepEqual([await given(), await chosen()], [["shitora", "0.9", "1.2"], ["shitora", "0.9", "1.2"]]);
     await button.click();
     await until(page, "paused");
 
@@ -675,7 +682,7 @@ test("デモのトップでは、押したボタンの読みだけを同じ声�
     };
   });
   const button = (name, label) => page.getByRole("button", { name: `${label} ${name}`, exact: true });
-  const wanted = await page.locator(".compare button").evaluateAll((all) => all.map((one) => [one.dataset.reading, "yamato", 1]));
+  const wanted = await page.locator(".compare button").evaluateAll((all) => all.map((one) => [one.dataset.reading, "shitora", 1]));
   for (const name of COMPARED) {
     await button(name, "聴く").click();
     await button(name, "止める").waitFor();
@@ -756,9 +763,9 @@ test("声が壊れていれば理由を出して、もう一度試せる。そ�
   const page = await open(t, url);
   await page.getByRole("button").click();
   await page.getByRole("button", { name: "もう一度試す" }).waitFor();
-  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*chibi-tts-int4\.gguf/);
-  assert.ok(requests.includes("/yomifuda/models/chibi-tts/chibi-runtime/chibi-tts-int4.gguf"));
-  // 声のモデルと .wasm は同時に取りに行くので、.wasm を頼む前に失敗することもある。本物の chibi-runtime を動かしたことは、tts.mjs で見る。
+  assert.match(await page.getByRole("status").textContent(), /読み上げられませんでした.*chibi-tts-shitora-int4\.gguf/);
+  assert.ok(requests.includes(`/yomifuda/${VOICE_PATH}`));
+  // .wasm は、声のモデルを確かめた後に取りに行く。本物の chibi-runtime を動かしたことは、tts.mjs で見る。
   assert.ok(requests.includes("/yomifuda/chibi-runtime/js/tts.mjs"));
   assert.deepEqual(unwanted(page), []);
 });
@@ -776,8 +783,8 @@ test("読みのファイルが無い、確かめた文が無い、声の名前�
   await says(page, /読みのファイルを読み込めません（404）/);
   const other = await open(t, (await serve(t)).url);
   await other.locator("yomifuda-player").evaluate((node) => node.setAttribute("voice", "hanako"));
-  await says(other, /hanako.*yamato、mio/);
-  await setVoice(other, "mio");
+  await says(other, /hanako.*yamato、shitora/);
+  await setVoice(other, "shitora");
   for (const name of ["speed", "pitch"]) {
     for (const value of ["0", "-1", "Infinity", "low", ""]) {
       await set(other, [name, value]);
@@ -994,7 +1001,7 @@ test("確認画面は、前に決めた読みを見せて欄に入れられ、�
 
 test("確認画面は、すべての文に切り替えて、一致した文も直せる。聴くと、ページの声と速さと高さで鳴り、聴けないときは理由を出す", async (t) => {
   const { url, entries, page: file } = await reviewed(t);
-  await writeFile(file, (await readFile(file, "utf8")).replace('voice="mio"', 'voice="mio" speed="2" pitch="1.5"'));
+  await writeFile(file, (await readFile(file, "utf8")).replace('voice="shitora"', 'voice="shitora" speed="2" pitch="1.5"'));
   const page = await open(t, url);
   await page.getByLabel("すべての文を出す").check();
   assert.equal(await page.locator("#list form").count(), 4);
@@ -1006,7 +1013,9 @@ test("確認画面は、すべての文に切り替えて、一致した文も�
   t.mock.method(console, "error", () => {});
   await page.getByRole("button", { name: "この読みを聴く" }).first().click();
   await page.getByText(/聴けませんでした/).waitFor();
-  await page.route("**/chibi-runtime/js/tts.mjs", (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_RUNTIME }));
+  for (const [name, body] of [["tts", FAKE_RUNTIME], ["fetch", FAKE_FETCH]]) {
+    await page.route(`**/chibi-runtime/js/${name}.mjs`, (route) => route.fulfill({ contentType: "text/javascript", body }));
+  }
   await measure(page);
   await page.getByRole("button", { name: "この読みを聴く" }).first().click();
   await page.waitForFunction(() => globalThis.heard);

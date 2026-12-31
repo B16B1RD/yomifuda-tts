@@ -38,7 +38,7 @@ export const SYMBOLS = ["<pad>", "<bos>", "<eos>", "<sp>", "<unk>", "_", "?", "!
 
 /** 記号 1 つを、その番号の 1 サンプルにする合成器。話した記号を後から読める。 */
 export const fakeSynthesizer = (maxTokens = 512) => ({
-  voices: () => ["yamato", "mio"], sample_rate: () => 24000, hop: () => 256, max_tokens: () => maxTokens, pitch_values: () => 4, symbols: () => SYMBOLS,
+  voices: () => ["yamato", "mio", "shitora"], sample_rate: () => 24000, hop: () => 256, max_tokens: () => maxTokens, pitch_values: () => 4, symbols: () => SYMBOLS,
   synthesize: (ids) => Float32Array.from(ids, (id) => id / 100),
 });
 export const spokenSymbols = (audio) => Array.from(audio, (value) => SYMBOLS[Math.round(value * 100)].replace(/^[AIUEO]$/, (v) => v.toLowerCase()));
@@ -51,7 +51,7 @@ export async function temporary(t) {
 
 export const html = (article) => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>記事</title>
 <script type="module" src="./yomifuda/yomifuda.mjs"></script></head><body>
-<yomifuda-player for="article" readings="article.yomi.json" voice="mio"></yomifuda-player>
+<yomifuda-player for="article" readings="article.yomi.json" voice="shitora"></yomifuda-player>
 <article id="article">${article}</article></body></html>`;
 
 /** 記事を 1 つ持つ一時の置き場。{ dir, page, write(article), entries(), save(entries) } */

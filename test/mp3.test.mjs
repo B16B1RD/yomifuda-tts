@@ -34,7 +34,7 @@ function fakeVoice() {
 
 /** 記事を書き出す。{ code, output, warned, out, made, loads } */
 async function run({ dir, page }, { file = "article.mp3", player } = {}) {
-  if (player !== undefined) await writeFile(page, html(ARTICLE).replace(' voice="mio"', player));
+  if (player !== undefined) await writeFile(page, html(ARTICLE).replace(' voice="shitora"', player));
   const { load, made, loads } = fakeVoice(), lines = [], warned = [], out = join(dir, file);
   const code = await mp3(page, out, { load, print: (line) => lines.push(line), warn: (line) => warned.push(line) });
   return { code, output: lines.join("\n"), warned: warned.join("\n"), out, made, loads: loads() };
@@ -121,7 +121,7 @@ test("mp3 は、1 分を超える長さを、分と秒で示す", async (t) => {
 
 test("mp3 は、ページの voice・speed・pitch で話し、省くと最初の声・1・1 にする", async (t) => {
   const place = await decided(t);
-  for (const [player, ...wanted] of [[' voice="mio" speed="1.2" pitch="0.8"', 1, 1.2, Math.log(0.8)], ["", 0, 1, 0]]) {
+  for (const [player, ...wanted] of [[' voice="shitora" speed="1.2" pitch="0.8"', 2, 1.2, Math.log(0.8)], ["", 0, 1, 0]]) {
     const { made } = await run(place, { player });
     assert.deepEqual(made.map(({ voice, speed, pitch }) => [voice, speed, pitch]), DECIDED.map(() => wanted), player);
   }
@@ -136,7 +136,8 @@ test("mp3 は、使えない speed・pitch と無い声を断り、何も書か�
   for (const name of ["speed", "pitch"]) {
     for (const value of ["0", "-1", "速く", "", "Infinity"]) await fails(` ${name}="${value}"`, new RegExp(`${name}="${value}" は使えません`));
   }
-  await fails(' voice="nobody"', /voice="nobody" という声はありません（yamato、mio）/);
+  // mio はモデルに入っているが、選べない。
+  for (const voice of ["nobody", "mio", ""]) await fails(` voice="${voice}"`, new RegExp(`page\\.html.*voice="${voice}" という声はありません。yamato か shitora`));
 });
 
 test("mp3 は、読みが空の文を飛ばし、話す文が 1 つも無ければ断る", async (t) => {

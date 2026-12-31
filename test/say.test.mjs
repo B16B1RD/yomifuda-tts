@@ -6,7 +6,7 @@ import { readerOf, say, split } from "../web/say.mjs";
 import { fakeSynthesizer, spokenSymbols } from "./fake.mjs";
 
 const speakerOf = (maxTokens) => new Speaker(fakeSynthesizer(maxTokens), readerOf(layer1));
-const spoken = (reading, maxTokens) => spokenSymbols(say(speakerOf(maxTokens), { layer1, limitPeak }, reading, { voice: "mio", speed: 1 }));
+const spoken = (reading, maxTokens) => spokenSymbols(say(speakerOf(maxTokens), { layer1, limitPeak }, reading, { voice: "shitora", speed: 1 }));
 
 test("確かめた読みが、読みのモデル無しに、書いたとおりの音になる", () => {
   for (const reading of ["キョ'ーワ/イ'ー_テ'ンキデス。", "ホント？", "ヤッタ'！"]) {
@@ -42,21 +42,21 @@ test("声と速さと高さは、分けた塊のどれにも届き、高さを�
   const made = [], { synthesizer } = speaker;
   speaker.synthesizer = { ...synthesizer, synthesize(...given) { made.push(given.slice(2, 7)); return synthesizer.synthesize(...given); } };
   const long = "アサ'ノ/ミチオ/アル'イテ/エキエ_ト'リガ/ナイテ。";
-  say(speaker, { layer1, limitPeak }, long, { voice: "mio", speed: 1.2 });
+  say(speaker, { layer1, limitPeak }, long, { voice: "shitora", speed: 1.2 });
   assert.ok(options.length > 1);
-  for (const given of options) assert.deepEqual(given, { voice: "mio", speed: 1.2 });
+  for (const given of options) assert.deepEqual(given, { voice: "shitora", speed: 1.2 });
   // 合成器には、声の番号、速さ、高さのずれ（自然対数）、抑揚の幅、休みの順に届く。
   const plain = made.splice(0);
   assert.equal(plain.length, options.length);
-  for (const given of plain) assert.deepEqual(given, [1, 1.2, 0, 1, 0]);
-  say(speaker, { layer1, limitPeak }, long, { voice: "mio", speed: 1.2, pitch: 0.8 });
+  for (const given of plain) assert.deepEqual(given, [2, 1.2, 0, 1, 0]);
+  say(speaker, { layer1, limitPeak }, long, { voice: "shitora", speed: 1.2, pitch: 0.8 });
   assert.equal(made.length, plain.length);
-  for (const given of made) assert.deepEqual(given, [1, 1.2, Math.log(0.8), 1, 0]);
+  for (const given of made) assert.deepEqual(given, [2, 1.2, Math.log(0.8), 1, 0]);
 });
 
 test("音が割れる文は、文ごとに小さくする", () => {
   const speaker = speakerOf();
   speaker.synthesizer.synthesize = () => Float32Array.of(0.5, -2);
-  const audio = say(speaker, { layer1, limitPeak }, "ア。", { voice: "mio", speed: 1 });
+  const audio = say(speaker, { layer1, limitPeak }, "ア。", { voice: "shitora", speed: 1 });
   assert.ok(Math.max(...audio.map(Math.abs)) < 1);
 });

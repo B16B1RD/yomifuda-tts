@@ -1,8 +1,8 @@
 // トップの聴き比べ。ボタンの data-reading の読みを、その場で声にする。声のモデルは、初めて押したときに読み込む。
 import { bufferOf, Voice } from "./yomifuda/voice.mjs";
 
-// 音声認識に聞かせると、mio では 3 つとも「ない道」が「毎日」になり、yamato では 3 つとも「人気のない道を歩いて」まで読みのとおりだった。
-const VOICE = "yamato";
+// 音声認識に聞かせると、yamato では 3 つ目の「ヒトケ」が「シュトケ」になり、shitora では 3 つとも「人気のない道を歩いて」まで読みのとおりだった。
+const VOICE = "shitora";
 const buttons = document.querySelectorAll(".compare button"), status = document.querySelector("#compare-status");
 let voice = null, loaded = null;
 // いまの 1 回。別のボタンを押したり止めたりすると差し替わり、前の回の続きは何もしない。

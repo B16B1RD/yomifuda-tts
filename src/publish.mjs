@@ -3,6 +3,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layer1 } from "chibi-runtime/tts";
+import { MODEL_PATH } from "../web/model.mjs";
 import { readingError } from "../web/readings.mjs";
 import { Failure } from "./failure.mjs";
 import { voiceModel } from "./models.mjs";
@@ -11,7 +12,7 @@ import { CONFIG, openSite, urlOf } from "./site.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RUNTIME = fileURLToPath(new URL("..", import.meta.resolve("chibi-runtime")));
-export const VOICE_PATH = "models/chibi-tts/chibi-runtime/chibi-tts-int4.gguf";
+export const VOICE_PATH = `models/${MODEL_PATH}`;
 // js/tts.mjs が静的に import するもの。yomi.mjs は import されるだけで、読みのモデルは読み込まれない。
 const RUNTIME_JS = ["tts.mjs", "layer1.mjs", "frontend.js", "fetch.mjs", "catalog.mjs", "load.mjs", "yomi.mjs"];
 

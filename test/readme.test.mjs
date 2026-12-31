@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import catalog from "../node_modules/chibi-runtime/js/catalog.mjs";
 import mecari from "../node_modules/chibi-runtime-mecari/files.mjs";
+import { MODEL } from "../web/model.mjs";
 
 const result = async (name) => JSON.parse(await readFile(new URL(`../eval/results/${name}.json`, import.meta.url), "utf8"));
 // 空白と太字の印は見ない。表の桁をそろえても、文を言い換えても、数が同じなら通る。
@@ -71,7 +72,7 @@ test("README と docs/evaluation.md の、モデルの大きさは、取りに�
   const size = (name, ...types) => sum(catalog.models.find((m) => m.name === name).files.filter(({ type }) => types.includes(type)).map((file) => file.size));
   const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
   // 声のモデルの大きさは、デモの節、手元で動かす節、出典の節にある。
-  readme.says([mb(size("chibi-tts", "int4"))], 3);
+  readme.says([mb(MODEL.size)], 3);
   readme.says([mb(size("chibi-yomi", "int4", "words") + mecari.model.size)]);
   evaluation.says([mb(size("chibi-asr", "int8"))]);
 });

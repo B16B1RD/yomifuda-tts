@@ -1,18 +1,18 @@
 // yomifuda mp3: 確かめた読みの読み上げを、1 つの MP3 に書き出す。読みがすべて決まっていなければ、何も書かない。
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { layer1, limitPeak, load as loadVoice } from "chibi-runtime/tts";
 import { createMp3Encoder } from "wasm-media-encoders";
+import { VOICES } from "../web/model.mjs";
 import { readerOf, say } from "../web/say.mjs";
 import { Failure } from "./failure.mjs";
-import { modelsDir, voiceModel } from "./models.mjs";
+import { voiceModel } from "./models.mjs";
 import { fromPage, openPage, replaceFile, rowsOf, shown } from "./page.mjs";
 import { refused } from "./publish.mjs";
 import { siteOf, urlOf } from "./site.mjs";
 
-async function loadSpeaker() {
-  await voiceModel();
-  return loadVoice("chibi-tts", { base: pathToFileURL(modelsDir()).href, cache: false, reader: readerOf(layer1) });
+export async function loadSpeaker() {
+  return loadVoice(await readFile(await voiceModel()), { reader: readerOf(layer1) });
 }
 
 /** 1 をふつうとする比の属性。省くと 1。使えない値の扱いは、web/yomifuda.mjs の再生と同じ。 */
@@ -52,8 +52,7 @@ export async function mp3(path, file, { load = loadSpeaker, print = console.log,
   const speed = ratioOf(page, "speed", "普通の速さ"), pitch = ratioOf(page, "pitch", "元の高さ");
   const readings = rowsOf(page).map(({ reading }) => reading).filter(Boolean);
   if (!readings.length) throw new Failure(`${path} に、声に出す文がありません。どの文も読みが空です。`);
-  const speaker = await load(), voice = page.voice ?? speaker.voices[0];
-  if (!speaker.voices.includes(voice)) throw new Failure(`<yomifuda-player> の voice="${voice}" という声はありません（${speaker.voices.join("、")}）。`);
+  const speaker = await load(), voice = page.voice ?? VOICES[0];
   warn(`${readings.length} 文を合成しています。`);
   const { bytes, seconds } = await encoded(speaker, readings, { voice, speed, pitch });
   const out = resolve(file);

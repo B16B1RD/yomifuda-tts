@@ -329,7 +329,7 @@ test("配った worker.mjs は、隣に置いた声のモデルを読み込む",
   globalThis.onmessage({ data: { id: 0, type: "load" } });
   const { id, error } = await answer;
   assert.equal(id, 0);
-  assert.match(error, /chibi-tts-int4\.gguf has 3 bytes/);
+  assert.match(error, /chibi-tts-shitora-int4\.gguf has 3 bytes/);
 });
 
 /** review に要求を送る。fetch は Host を変えられないので、node:http を使う。 */
@@ -443,12 +443,24 @@ async function emptyCache(t) {
 
 const filesIn = async (dir) => (await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => name);
 
+test("無い声を書いたページは、check も review も publish も断り、何も書かない", async (t) => {
+  const { dir, page, save } = await site(t, ARTICLE);
+  await save(DECIDED);
+  await writeFile(page, (await readFile(page, "utf8")).replace('voice="shitora"', 'voice="mio"'));
+  const before = await readdir(dir), wanted = /page\.html.*voice="mio" という声はありません。yamato か shitora/;
+  const none = () => assert.fail("モデルを読み込んだ");
+  await assert.rejects(check(page, { load: none, print() {} }), wanted);
+  await assert.rejects(review(page, { load: none, voice: none, print() {} }), wanted);
+  await assert.rejects(publish(page, join(dir, "yomifuda"), { ...quiet, voice: none }), wanted);
+  assert.deepEqual(await readdir(dir), before);
+});
+
 test("モデルを取れなかったときも、途中で切れたときも、書き込みに失敗したときも、書きかけを残さない", async (t) => {
   const dir = await emptyCache(t), { fetch } = globalThis;
   t.after(() => { globalThis.fetch = fetch; });
   for (const response of [() => new Response("", { status: 503 }), () => new Response("途中まで")]) {
     globalThis.fetch = async () => response();
-    await assert.rejects(voiceModel(), /モデルを取れませんでした.*chibi-tts-int4\.gguf/);
+    await assert.rejects(voiceModel(), /モデルを取れませんでした.*chibi-tts-shitora-int4\.gguf/);
     assert.deepEqual(await filesIn(dir), []);
   }
   // 中身の途中で止まる書き込み。ディスクがいっぱいになったときの代わり。

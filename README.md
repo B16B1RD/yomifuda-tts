@@ -48,7 +48,7 @@ Chrome や Edge などの Chromium 系のブラウザーか、Firefox、Safari �
 chibi-yomi と Mecari が自動で付けた読みは、それぞれ違う語を間違えます。3 つ目は、書き手が確かめた読みです。
 
 声のモデル（3.1 MB）は、初めて押したときに読み込みます。
-記事のページでは、「声」の欄で `mio` か `yamato` を選べます。「高さ」の欄は 6 段、「速さ」の欄は 5 段です。どれも読み上げの途中で変えられます。
+記事のページでは、「声」の欄で `shitora` か `yamato` を選べます。「高さ」の欄は 6 段、「速さ」の欄は 5 段です。どれも読み上げの途中で変えられます。
 
 ### 手元で動かす
 
@@ -99,7 +99,7 @@ npm run demo
 <script type="module" src="./yomifuda/yomifuda.mjs"></script>
 </head>
 <body>
-<yomifuda-player for="article" readings="article.yomi.json" voice="mio"></yomifuda-player>
+<yomifuda-player for="article" readings="article.yomi.json" voice="shitora"></yomifuda-player>
 <article id="article">
 <h1>週末の散歩</h1>
 <p>今日はいい天気です。人気のない道を歩いて、市場へ行きました。</p>
@@ -112,7 +112,7 @@ npm run demo
 |---|---|
 | `for` | 読み上げる範囲の `id` |
 | `readings` | 読みのファイルの場所。ページからの相対パスで書きます。次の check が作ります |
-| `voice` | 声。`mio` か `yamato`。省くと `yamato`。読み上げの途中で変えると、いまの文の頭から新しい声で読み直します |
+| `voice` | 声。`shitora`（0.4.0 から）か `yamato`。省くと `yamato`。ほかの名前だと、check・review・publish・mp3 が理由を出して止まります。読み上げの途中で変えると、いまの文の頭から新しい声で読み直します |
 | `speed` | 速さ。省くと 1 で、1.2 なら少し速くなります。途中で変えると、いまの文の頭から新しい速さで読み直します。1.5 から上では、[言葉が崩れます](#できないこと) |
 | `pitch` | 声の高さ。省くと 1 で、0.8 なら元の 8 割の高さに下がります。話す速さは変わりません。途中で変えると、いまの文の頭から新しい高さで読み直します |
 
@@ -186,7 +186,7 @@ check で出た例の文は、「人気」は Mecari が、「市場」は chibi
 npx yomifuda-tts publish article.html yomifuda
 ```
 
-`yomifuda/` に、読み上げのプログラムと声のモデルが置かれます（25 個、合わせて約 3.6 MB）。
+`yomifuda/` に、読み上げのプログラムと声のモデルが置かれます（26 個、合わせて約 3.6 MB）。
 決まっていない文が残っていると、その文を並べて止まり、何も書きません。
 
 ### 5. 手元で確かめて公開する
@@ -202,6 +202,12 @@ python3 -m http.server 8000 --bind 127.0.0.1
 3. よければ、`article.html`・`article.yomi.json`・`yomifuda/` の 3 つを、同じ並びのままサイトに置きます。
 
 同じ `yomifuda/` は、いくつものページから使えます。
+
+> [!IMPORTANT]
+> 0.3.0 までで選べた声の `mio` は、聴きづらいので外しました。`yomifuda/` を新しくすると、`voice="mio"` のページは「という声はありません」と出て、読み上げられなくなります。
+> 置き換える前に、その `yomifuda/` を使う全部のページで、`voice` を `shitora` か `yamato` に書き換えてください。`yomifuda/` を置き換えなければ、いまのまま読み上げられます。
+>
+> `shitora` に替えるときは、`yomifuda-v2/` のような新しい名前のディレクトリに publish し、ページの `<script>` の `src` もそこに向けてください。同じ名前のまま置き換えると、前に聴いた読者のブラウザーに古いファイルが残っている間、読み上げに失敗します。`yamato` は古いファイルでも読めるので、同じ名前のままで置き換えられます。[ブログに組み込んだ](docs/blog.md)ときは置き場の名前を変えられないので、先に `yamato` に替えて公開し、日を置いてから `shitora` に替えてください。
 
 公開する場所には、次の決まりがあります。
 
@@ -297,7 +303,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 - **食い違いで見つけられる誤読の割合**：正しい読みの分かっている 2 つのコーパス（文を集めた資料）を使い、chibi-yomi の誤読のうち、食い違いで見つかった割合を測りました。JSUT の 1000 文では 79.4%、ITA の 424 文では 100% でした。
 - **実際の記事 3 本**：デモの 3 本では、誤読のある 65 文のうち 57 文を見つけ、8 文を見逃しました。誤読かどうかは、Claude（AI）が 1 文ずつ読んで判定しました。人が聴いて確かめたものではありません。
 - **書き手が確かめる文の数**：同じ 3 本をそのまま check すると、77 文のうち 14 文、122 文のうち 60 文、112 文のうち 17 文が確認待ちになりました。ルビと語の読みを使うと、10 文、11 文、15 文に減りました。語の読みは、この 3 本に合わせて決めたものです。
-- **初めて押したときに読み込む量**：デモの 3 本では 3381.2〜3398.0 kB でした。ほとんどは声のモデル（3100.1 kB）です。大きさは、圧縮をしない配信でのものです。
+- **初めて押したときに読み込む量**：デモの 3 本では 3383.8〜3400.6 kB でした。ほとんどは声のモデル（3101.6 kB）です。大きさは、圧縮をしない配信でのものです。
 
 ## できないこと
 
@@ -314,7 +320,7 @@ chibi-tts は「どう読むか」と「音声の合成」が分かれていて�
 
 **読み上げは簡単なものです。**
 
-- 声は `mio` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は chibi-tts のままです。英語も、カタカナの音で読みます。
+- 声は `shitora` と `yamato` の 2 つで、変えられるのは速さと高さだけです。質は、使っている声のモデルのままです。「！」を含む文では、音程が飛ぶことがあります。英語も、カタカナの音で読みます。
 - 速さを 1.5 以上にすると、言葉が崩れます。音声認識で測った割合は、[声が読みのとおりに話しているか](docs/evaluation.md#声が読みのとおりに話しているか)にあります。デモの「速さ」の欄は 1.4 までにしています。
 - 途中の文から聴くには、先に「読み上げる」を押す必要があります。キーボードだけでは文を選べません。
 - 動くことを確かめたのは、Linux の Chromium・Firefox・WebKit と、Safari、iPhone だけです。文を押してそこから読む操作は、iPhone の Safari では確かめましたが、Mac の Safari ではまだ確かめていません。iPad と Android、読み上げソフトでは、どの操作も確かめていません。
@@ -346,12 +352,13 @@ TEST_BROWSER=webkit npm run test:browser
 
 ### 土台にしたもの
 
-- **[chibi-tts](https://github.com/simulacra-inc/chibi-tts)**（Simulacra Inc.、Apache-2.0）：声そのものです。3.1 MB のモデルが、ブラウザーの中だけで話します。この小ささが無ければ、個人の記事に声を添えようとは考えませんでした。
+- **[chibi-tts](https://github.com/simulacra-inc/chibi-tts)**（Simulacra Inc.、Apache-2.0）：声の土台です。ブラウザーの中だけで話せる小ささが無ければ、個人の記事に声を添えようとは考えませんでした。
+- **[chibi-tts-shitora](https://huggingface.co/pipolll/chibi-tts-shitora)**（pipolll さん、Apache-2.0）：声そのものです。chibi-tts に、日向シトラの声（`shitora`）を足した 3.1 MB のモデルです。モデルの説明には、声の権利者の許諾のもとで作成・公開していると書かれています。
 - **[chibi-yomi](https://github.com/simulacra-inc/chibi-yomi)**（Simulacra Inc.、Apache-2.0）：1 つ目の読み手です。語の読みの決め方・読みの比べ方・評価のプログラムまで公開されているので、同じ基準で測れました。
 - **[chibi-runtime](https://github.com/simulacra-inc/chibi-runtime)**（Simulacra Inc.、Apache-2.0）：上の 2 つをブラウザーと Node.js で動かします。初めから chibi-yomi 以外の読み手も渡せる作りなので、確かめた読みをそのまま話させることができました。Mecari をつなぐ [chibi-runtime-mecari](https://www.npmjs.com/package/chibi-runtime-mecari) と、聞き取りに使った chibi-asr も、同じ作者のものです。
 - **[Mecari](https://github.com/google/mecari)**（Google、Apache-2.0）：2 つ目の読み手です。JSUT で 2 つの読みが食い違った 119 文のうち、85 文では Mecari だけが正しい読みでした。確認画面でも、初めに選ばれるようにしています。
 
-chibi-tts の声は、Aratako さんの [Irodori-TTS v4.1-Small](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small) と
+`shitora` の声は、モデルの説明によると、Irodori-TTS v5-MF が作った音声から学んだものです。土台の chibi-tts の声は、Aratako さんの [Irodori-TTS v4.1-Small](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small) と
 [Semantic-DACVAE-Japanese-32dim](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim)（どちらも MIT）が作った音声から学んだものです。
 HTML を読むのには [linkedom](https://github.com/WebReflection/linkedom)（ISC）を使っています。
 MP3 の書き出しに使う [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders)（MIT）は、MP3 のエンコーダー [LAME](https://lame.sourceforge.io/)（LGPL）を WebAssembly にしたものです。publish が置くファイルには入りません。

@@ -1,4 +1,4 @@
-// <yomifuda-player for="article" readings="article.yomi.json" voice="mio" speed="1" pitch="1"></yomifuda-player>
+// <yomifuda-player for="article" readings="article.yomi.json" voice="shitora" speed="1" pitch="1"></yomifuda-player>
 // 書き手が確かめた読みで、記事を読み上げる。押されるまでは、読みのファイルも声のモデルも取りに行かない。
 // 読み上げを始めた後は、記事の文を押すと、そこから読む。
 import { match, parse } from "./readings.mjs";

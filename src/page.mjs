@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseHTML } from "linkedom";
+import { VOICES } from "../web/model.mjs";
 import { match, parse, serialize } from "../web/readings.mjs";
 import { collect } from "../web/text.mjs";
 import { Failure } from "./failure.mjs";
@@ -87,6 +88,11 @@ export async function openPage(path, site = null) {
   const id = player.getAttribute("for");
   const root = id && document.getElementById(id);
   if (!root) throw new Failure(`<yomifuda-player> の for="${id ?? ""}" の要素が ${path} にありません。読む範囲の id を書いてください。\n${USAGE}`);
+  // 無い声のまま配ると、読者のページで初めて止まる。
+  const voice = player.getAttribute("voice");
+  if (voice !== null && !VOICES.includes(voice)) {
+    throw new Failure(`${shown(page)} の <yomifuda-player> の voice="${voice}" という声はありません。${VOICES.join(" か ")} に書き換えてください。`);
+  }
   if (site) checkScript(page, document, site);
   const written = player.getAttribute("readings");
   const { readings, served } = site ? siteReadings(page, written, site) : { readings: readingsPath(page, written) };
@@ -100,7 +106,7 @@ export async function openPage(path, site = null) {
       throw new Failure(`読みのファイルを使えません: ${shown(readings)}（${error.message}）\n直すか、消して check からやり直してください。`);
     }
   }
-  return { page, title: document.title, sentences, voice: player.getAttribute("voice"), speed: player.getAttribute("speed"), pitch: player.getAttribute("pitch"),
+  return { page, title: document.title, sentences, voice, speed: player.getAttribute("speed"), pitch: player.getAttribute("pitch"),
            readings, served, words: site?.words ?? join(dirname(page), "yomifuda.words.tsv"), entries };
 }
 

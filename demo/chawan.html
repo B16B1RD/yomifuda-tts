@@ -10,9 +10,9 @@
 </head>
 <body>
 <div class="listen">
-<yomifuda-player for="article" readings="chawan.yomi.json" voice="mio" speed="1" pitch="1"></yomifuda-player>
+<yomifuda-player for="article" readings="chawan.yomi.json" voice="shitora" speed="1" pitch="1"></yomifuda-player>
 <div class="choices">
-<label>声 <select name="voice"><option>mio</option><option>yamato</option></select></label>
+<label>声 <select name="voice"><option>shitora</option><option>yamato</option></select></label>
 <label>高さ <select name="pitch"><option value="1.2">高い</option><option value="1.1">少し高い</option><option value="1" selected>そのまま</option><option value="0.9">少し低い</option><option value="0.8">低い</option><option value="0.7">かなり低い</option></select></label>
 <label>速さ <select name="speed"><option value="0.8">ゆっくり</option><option value="0.9">少しゆっくり</option><option value="1" selected>ふつう</option><option value="1.2">少し速い</option><option value="1.4">速い</option></select></label>
 </div>
@@ -42,7 +42,7 @@
 </article>
 <footer>
 <p>出典: 寺田寅彦「茶わんの湯」（著作権の保護期間が満了）。底本は「日本の名随筆33　水」作品社。入力: 砂場清隆、校正: 田中敬三、<a href="https://www.aozora.gr.jp/">青空文庫</a>。aozorahack/aozorabunko_text の 0984f7d のテキストを HTML にし、傍点を除き、読み上げのボタンと読みのファイルを足したもの。</p>
-<p>このデモは、<a href="https://github.com/simulacra-inc/chibi-tts">chibi-tts</a>（Simulacra Inc.）の非公式の派生 <a href="https://github.com/B16B1RD/yomifuda-tts">yomifuda-tts</a> のものです。chibi-tts の開発元や、記事の書き手・訳者が作ったものでも、勧めているものでもありません。</p>
+<p>このデモは、<a href="https://github.com/simulacra-inc/chibi-tts">chibi-tts</a>（Simulacra Inc.）の非公式の派生 <a href="https://github.com/B16B1RD/yomifuda-tts">yomifuda-tts</a> のものです。声のモデルは、<a href="https://huggingface.co/pipolll/chibi-tts-shitora">chibi-tts-shitora</a>（pipolll さん、Apache-2.0）です。chibi-tts の開発元や、記事の書き手・訳者が作ったものでも、勧めているものでもありません。</p>
 </footer>
 </body>
 </html>

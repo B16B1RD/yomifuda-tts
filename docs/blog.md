@@ -10,7 +10,7 @@ Astro のブログに、確かめた読みでの読み上げを組み込む手�
 必要なものは次のとおりです。
 
 - [Node.js](https://nodejs.org/) 22 以上
-- yomifuda-tts 0.2.0 以降
+- yomifuda-tts 0.4.0 以降
 - 静的なサイトを作る Astro のブログ
 - Chromium 系のブラウザーか Firefox
 
